@@ -80,12 +80,12 @@ and every mod's feedback fields are `null`:
 If the repository is given but Discussions is off or the category is missing,
 the build prints one line saying so and carries on without feedback.
 
-The docs recommend making **Mods** an Announcement-type category: only people
-with maintain or admin rights on the repository can start a thread there,
-while anyone can comment and react. Whether the build's own token may start
-threads in such a category is not documented, so the live check tries it
-first. If it may not, the docs recommend an open category instead, where the
-author rule in step 2 below is what keeps strangers' threads from counting.
+**Mods** is an ordinary (open) category. Players may start threads of their
+own there; the catalogue ignores them, because of the author rule in step 2
+below. The docs mention an Announcement-type category, where only maintainers
+can start threads, as an option for owners who want the category kept to one
+thread per mod, with the warning that GitHub does not document whether a
+workflow's token may start threads in one, so they must try it.
 
 A category cannot be created through GitHub's API, so the owner creates it by
 hand in the repository's Discussions settings.
@@ -123,8 +123,10 @@ token; the workflow's build job gains the `discussions: write` permission.
 
 Closing or locking a discussion leaves it in place and it stays the mod's
 discussion. If an owner **deletes** it or moves it out of Mods, the build does
-not make another: a mod that had a discussion in the previous index and has
-none now gets `null` feedback from then on. To give such a mod a discussion
+not make another: a mod that has ever had a discussion (`had_discussion` in
+the index) and has none now gets `null` feedback from then on. The memory
+lasts while the mod stays listed; a mod that is delisted and later returns
+starts afresh. To give such a mod a discussion
 again, an owner starts one in Mods by hand with the marker line as the first
 line of its body.
 
@@ -149,7 +151,7 @@ since the discussions are not on its host.
 
 ### The index
 
-Three keys are added to each mod; `format` stays `1`, since readers ignore
+Four keys are added to each mod; `format` stays `1`, since readers ignore
 keys they do not know.
 
 | Key | Type | Meaning |
@@ -157,9 +159,10 @@ keys they do not know.
 | `discussion_url` | string or null | The mod's discussion. |
 | `reactions` | object or null | Counts by GitHub's names: `+1`, `-1`, `laugh`, `hooray`, `confused`, `heart`, `rocket`, `eyes`. All eight keys present. |
 | `comments` | number or null | Number of comments, not counting replies to comments. |
+| `had_discussion` | true or false | Whether the mod has ever had a discussion. This is how the build remembers not to make another after one is deleted. |
 
-`index.sqlite` gains columns on `mods`: `discussion_url` (text), `comments`
-(integer), `reactions` (the object as JSON text) and `liked` (integer): `+1` +
+`index.sqlite` gains columns on `mods`: `discussion_url` (text),
+`had_discussion` (0 or 1), `comments` (integer), `reactions` (the object as JSON text) and `liked` (integer): `+1` +
 `heart` + `hooray` + `rocket` − `-1` − `confused`, so a reader can sort without
 parsing JSON. `liked` is null when `reactions` is.
 
@@ -212,7 +215,7 @@ handling in `sources/github.py` is reused, not copied.
 ## Documentation
 
 - `docs/running-your-own.md`: turning feedback on, the category, the
-  Announcement recommendation, the 20-per-build pace, moderation being the
+  Announcement option and its warning, the 20-per-build pace, moderation being the
   owner's job, and that feedback never affects listing.
 - `docs/index-format.md`: the new keys and columns.
 - `docs/manifest.md`: a short note for authors on where feedback for their mod
