@@ -227,7 +227,10 @@ each is tens of gigabytes on a first run. Two changes cut that down.
 Sources gain two methods for this: `read_file(repo, path, max_bytes)` and
 `read_range(asset, start, end)`; assets gain an optional `sha256`.
 
-Not yet known: whether GitHub counts a partial read as a download.
+Measured 2026-12-26 on a public test mod: five partial requests in quick
+succession raised the asset's download count by at most one (others could
+also have fetched the file, so the true figure may be zero). That is no worse
+than the one count a full download cost, and is accepted.
 
 ## Output
 
