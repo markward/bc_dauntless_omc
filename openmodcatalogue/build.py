@@ -1,11 +1,13 @@
 """Turn the repositories found on code hosts into a catalogue."""
 
 import hashlib
-from collections.abc import Sequence
+import sys
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from openmodcatalogue.feedback import FeedbackHost, apply_feedback, keep_previous
 from openmodcatalogue.manifest import (
     MANIFEST_NAME,
     MAX_MANIFEST_BYTES,
@@ -42,17 +44,24 @@ class _Outcome:
     unlisted: Unlisted | None = None
 
 
+def _warn(message: str) -> None:
+    print(message, file=sys.stderr)
+
+
 def build(
     topic: str,
     sources: Sequence[Source],
     previous: Previous,
     now: datetime,
     workdir: Path,
+    feedback: FeedbackHost | None = None,
+    log: Callable[[str], None] = _warn,
 ) -> Catalogue:
     """Catalogue every repository the sources find for `topic`.
 
     A failure to search a host raises SourceError. A failure on one
-    repository, expected or not, only affects that repository.
+    repository, expected or not, only affects that repository. Feedback never
+    affects which mods are listed, and no failure of it is raised.
     """
     now = now.astimezone(UTC)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -60,13 +69,28 @@ def build(
         _process(source, repo, previous, now.date(), workdir)
         for source, repo in _discover(topic, sources)
     ]
+    mods = [o.mod for o in outcomes if o.mod is not None]
     return Catalogue(
         topic=topic,
         generated_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        mods=tuple(o.mod for o in outcomes if o.mod is not None),
+        mods=tuple(_add_feedback(mods, previous, feedback, log)),
         items=tuple(item for o in outcomes for item in o.items),
         unlisted=tuple(o.unlisted for o in outcomes if o.unlisted is not None),
     )
+
+
+def _add_feedback(
+    mods: list[Mod],
+    previous: Previous,
+    feedback: FeedbackHost | None,
+    log: Callable[[str], None],
+) -> list[Mod]:
+    try:
+        return apply_feedback(mods, previous.mods, feedback, log)
+    except Exception as error:
+        # A bug: it must cost neither the build nor the last build's counts.
+        log(f"feedback: skipped after an unexpected {type(error).__name__}")
+        return keep_previous(mods, previous.mods)
 
 
 def _discover(

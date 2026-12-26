@@ -5,6 +5,7 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
+from openmodcatalogue.feedback import REACTIONS, FeedbackError, Thread
 from openmodcatalogue.model import Asset, Release, RepoRecord
 
 EXAMPLE_MANIFEST: dict = json.loads(
@@ -98,3 +99,50 @@ class FakeSource:
         if isinstance(content, Exception):
             raise content
         dest.write_bytes(content)
+
+
+def reactions(**counts: int) -> dict[str, int]:
+    """All eight reaction counts. `up` and `down` stand for `+1` and `-1`."""
+    counts = {{"up": "+1", "down": "-1"}.get(key, key): n for key, n in counts.items()}
+    return {key: counts.get(key, 0) for key in REACTIONS}
+
+
+class FakeFeedbackHost:
+    """Discussion threads held in memory.
+
+    `list_error` is raised instead of the listing. `fail_on_create` is the
+    number (from 1) of the create call that raises, as do all after it.
+    """
+
+    def __init__(
+        self,
+        threads: list[Thread] | None = None,
+        *,
+        list_error: Exception | None = None,
+        fail_on_create: int | None = None,
+    ):
+        self.all = list(threads or [])
+        self.list_error = list_error
+        self.fail_on_create = fail_on_create
+        self.create_calls: list[tuple[str, str]] = []
+
+    def threads(self) -> list[Thread]:
+        if self.list_error is not None:
+            raise self.list_error
+        return list(self.all)
+
+    def create(self, title: str, body: str) -> Thread:
+        self.create_calls.append((title, body))
+        if self.fail_on_create and len(self.create_calls) >= self.fail_on_create:
+            raise FeedbackError("cannot create")
+        number = len(self.all) + 1
+        thread = Thread(
+            f"https://forum.test/d/{number}",
+            body,
+            "2026-12-26T12:00:00Z",
+            True,
+            reactions(),
+            0,
+        )
+        self.all.append(thread)
+        return thread

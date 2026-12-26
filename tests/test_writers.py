@@ -1,9 +1,11 @@
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 
 import pytest
 
+from openmodcatalogue.feedback import REACTIONS
 from openmodcatalogue.model import (
     Catalogue,
     Fingerprint,
@@ -18,6 +20,7 @@ from openmodcatalogue.writers import (
     write_index_sqlite,
     write_unlisted_json,
 )
+from tests.fakes import reactions
 
 ALPHA = "github:alice/alpha"
 BETA = "github:bob/beta"
@@ -240,10 +243,14 @@ def test_sqlite_matches_json(tmp_path):
 
     mods = query(database, "SELECT * FROM mods ORDER BY identity")
     for row in mods:
+        row.pop("liked")  # derived, in the database only
+        if row["reactions"] is not None:
+            row["reactions"] = json.loads(row["reactions"])
         row["authors"] = json.loads(row["authors"])
         row["depends"] = json.loads(row["depends"])
         assert row["archived"] in (0, 1)
         assert row["fork"] in (0, 1)
+        assert row["had_discussion"] in (0, 1)
     # 0 and 1 compare equal to the JSON booleans
     assert mods == data["mods"]
 
@@ -298,3 +305,102 @@ def test_sqlite_overwrites_existing_file(tmp_path):
     write_index_sqlite(catalogue(), database)
 
     assert len(query(database, "SELECT * FROM mods")) == 2
+
+
+def with_feedback() -> Catalogue:
+    """The catalogue, with feedback on alpha and none on beta."""
+    cat = catalogue()
+    beta, alpha = cat.mods
+    alpha = replace(
+        alpha,
+        discussion_url="https://forum.test/d/1",
+        reactions=reactions(up=3, heart=2, hooray=1, rocket=1, down=2, confused=1, laugh=9, eyes=4),
+        comments=6,
+        had_discussion=True,
+    )
+    return replace(cat, mods=(beta, alpha))
+
+
+def test_index_json_carries_feedback(tmp_path):
+    write_index_json(with_feedback(), tmp_path / "index.json")
+
+    alpha, beta = read_json(tmp_path / "index.json")["mods"]
+    assert alpha["discussion_url"] == "https://forum.test/d/1"
+    assert alpha["comments"] == 6
+    assert set(alpha["reactions"]) == set(REACTIONS)
+    assert alpha["reactions"]["+1"] == 3
+    assert (beta["discussion_url"], beta["reactions"], beta["comments"]) == (None, None, None)
+
+
+def test_sqlite_carries_feedback_and_the_liked_score(tmp_path):
+    database = tmp_path / "index.sqlite"
+    write_index_sqlite(with_feedback(), database)
+
+    alpha, beta = query(database, "SELECT * FROM mods ORDER BY identity")
+    assert alpha["discussion_url"] == "https://forum.test/d/1"
+    assert alpha["comments"] == 6
+    assert tuple(json.loads(alpha["reactions"])) == REACTIONS
+    assert alpha["liked"] == 4  # 3 + 2 + 1 + 1 - 2 - 1
+    assert [beta[k] for k in ("discussion_url", "reactions", "comments", "liked")] == [None] * 4
+    types = {r["name"]: r["type"] for r in query(database, "PRAGMA table_info(mods)")}
+    assert [types[k] for k in ("discussion_url", "comments", "reactions", "liked")] == [
+        "TEXT", "INTEGER", "TEXT", "INTEGER",
+    ]
+
+
+def test_feedback_round_trips_through_load_previous(tmp_path):
+    cat = with_feedback()
+    write_index_json(cat, tmp_path / "index.json")
+
+    previous = load_previous(tmp_path)
+
+    assert previous.mods == {mod.identity: mod for mod in cat.mods}
+    assert tuple(previous.mods[ALPHA].reactions) == REACTIONS
+
+
+def rewrite_alpha(tmp_path, change):
+    path = tmp_path / "index.json"
+    write_index_json(with_feedback(), path)
+    data = read_json(path)
+    change(data["mods"][0])
+    path.write_text(json.dumps(data), "utf-8")
+    return load_previous(tmp_path)
+
+
+def test_previous_index_without_feedback_keys_still_loads(tmp_path, capsys):
+    def strip(record):
+        for key in ("discussion_url", "reactions", "comments", "had_discussion"):
+            del record[key]
+
+    previous = rewrite_alpha(tmp_path, strip)
+
+    alpha = previous.mods[ALPHA]
+    assert (alpha.discussion_url, alpha.reactions, alpha.comments) == (None, None, None)
+    assert alpha.had_discussion is False
+    assert len(previous.mods) == 2
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("discussion_url", 7),
+        ("comments", "6"),
+        ("comments", 1.5),
+        ("comments", True),
+        ("comments", -1),
+        ("reactions", []),
+        ("reactions", "many"),
+        ("reactions", {"+1": 1}),
+        ("reactions", {**reactions(), "extra": 1}),
+        ("reactions", {**reactions(), "+1": -1}),
+        ("reactions", {**reactions(), "+1": "3"}),
+        ("reactions", {**reactions(), "+1": True}),
+    ],
+)
+def test_malformed_previous_feedback_loads_as_none(tmp_path, key, value):
+    previous = rewrite_alpha(tmp_path, lambda record: record.update({key: value}))
+
+    assert len(previous.mods) == 2
+    assert getattr(previous.mods[ALPHA], key) is None
+    assert previous.mods[ALPHA].name == "Alpha"

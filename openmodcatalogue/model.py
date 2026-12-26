@@ -82,6 +82,11 @@ class Mod:
     archived: bool
     fork: bool
     stale_since: str | None
+    discussion_url: str | None = None
+    reactions: dict[str, int] | None = None  # every kind of reaction, when not None
+    comments: int | None = None
+    # Stays true once the discussion is gone, so that no other is started.
+    had_discussion: bool = False
 
     @property
     def fingerprint(self) -> Fingerprint:

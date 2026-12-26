@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import asdict, astuple, fields
 from pathlib import Path
 
+from openmodcatalogue.feedback import REACTIONS, liked
 from openmodcatalogue.model import (
     INDEX_FORMAT,
     Catalogue,
@@ -20,6 +21,13 @@ from openmodcatalogue.model import (
 )
 
 _MOD_COLUMNS = tuple(field.name for field in fields(Mod))
+# The other columns have no declared type.
+_COLUMN_TYPES = {
+    "discussion_url": "TEXT",
+    "comments": "INTEGER",
+    "reactions": "TEXT",
+    "liked": "INTEGER",
+}
 
 
 def _sorted_mods(cat: Catalogue) -> list[Mod]:
@@ -64,8 +72,9 @@ def _json_text(value: object) -> str:
 
 def write_index_sqlite(cat: Catalogue, path: Path) -> None:
     path.unlink(missing_ok=True)
-    columns = ", ".join(f'"{name}"' for name in _MOD_COLUMNS)
-    placeholders = ", ".join("?" for _ in _MOD_COLUMNS)
+    names = (*_MOD_COLUMNS, "liked")
+    columns = ", ".join(f'"{name}" {_COLUMN_TYPES.get(name, "")}' for name in names)
+    placeholders = ", ".join("?" for _ in names)
 
     with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("CREATE TABLE meta (key, value)")
@@ -83,6 +92,11 @@ def write_index_sqlite(cat: Catalogue, path: Path) -> None:
             row = dict(zip(_MOD_COLUMNS, astuple(mod)))
             row["authors"] = _json_text(mod.authors)
             row["depends"] = _json_text(mod.depends)
+            row["liked"] = None
+            if mod.reactions is not None:
+                # In the order of REACTIONS, which _json_text would sort away.
+                row["reactions"] = json.dumps({k: mod.reactions[k] for k in REACTIONS})
+                row["liked"] = liked(mod.reactions)
             connection.execute(
                 f"INSERT INTO mods VALUES ({placeholders})", tuple(row.values())
             )
@@ -144,7 +158,7 @@ def _parse_index(
     mods = {}
     for record in document["mods"]:
         lists = {key: tuple(record[key]) for key in ("authors", "depends")}
-        mod = Mod(**{**record, **lists})
+        mod = Mod(**{**record, **lists, **_parse_feedback(record)})
         mods[mod.identity] = mod
 
     items: dict[str, list[Item]] = {}
@@ -152,6 +166,29 @@ def _parse_index(
         item = Item(**record)
         items.setdefault(item.mod, []).append(item)
     return mods, {identity: tuple(group) for identity, group in items.items()}
+
+
+def _parse_feedback(record: dict) -> dict:
+    """A mod's feedback fields. One that is absent or malformed is None, so
+    that it costs neither the mod nor the file."""
+    url = record.get("discussion_url")
+    reactions = record.get("reactions")
+    comments = record.get("comments")
+    valid = (
+        isinstance(reactions, dict)
+        and reactions.keys() == set(REACTIONS)
+        and all(_is_count(n) for n in reactions.values())
+    )
+    return {
+        "discussion_url": url if isinstance(url, str) else None,
+        "reactions": {k: reactions[k] for k in REACTIONS} if valid else None,
+        "comments": comments if _is_count(comments) else None,
+        "had_discussion": record.get("had_discussion") is True,
+    }
+
+
+def _is_count(value: object) -> bool:
+    return type(value) is int and value >= 0
 
 
 def _parse_unlisted(document: dict) -> dict[str, Unlisted]:
