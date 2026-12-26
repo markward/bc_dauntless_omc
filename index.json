@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "generated_at": "2026-12-26T13:26:26Z",
+  "items": [
+    {
+      "attributes": {},
+      "id": "example-patrol",
+      "kind": "scenario",
+      "mod": "github:markward/example-mod",
+      "title": "Example Patrol"
+    },
+    {
+      "attributes": {
+        "era": [
+          2370,
+          2380
+        ],
+        "faction": "Example Fleet",
+        "role": "cruiser"
+      },
+      "id": "example-cruiser",
+      "kind": "ship",
+      "mod": "github:markward/example-mod",
+      "title": "Example Cruiser"
+    },
+    {
+      "attributes": {
+        "era": [
+          2370,
+          2380
+        ],
+        "faction": "Example Fleet",
+        "role": "scout"
+      },
+      "id": "example-scout",
+      "kind": "ship",
+      "mod": "github:markward/example-mod",
+      "title": "Example Scout"
+    }
+  ],
+  "kinds": {
+    "scenario": 1,
+    "ship": 2
+  },
+  "mods": [
+    {
+      "archived": false,
+      "asset_name": "example-mod-1.0.0.mod.zip",
+      "asset_uploaded_at": "2026-12-26T13:21:57Z",
+      "authors": [
+        "Example Author"
+      ],
+      "depends": [],
+      "description": "A placeholder mod for testing a mod catalogue. It contains no real game content.",
+      "download_url": "https://github.com/markward/example-mod/releases/download/v1.0.0/example-mod-1.0.0.mod.zip",
+      "downloads": 0,
+      "fork": false,
+      "game_version": ">=0.1",
+      "homepage": null,
+      "id": "example-mod",
+      "identity": "github:markward/example-mod",
+      "license": "CC0-1.0",
+      "name": "Example Mod",
+      "published_at": "2026-12-26T13:21:58Z",
+      "pushed_at": "2026-12-26T13:21:57Z",
+      "release_tag": "v1.0.0",
+      "repo_url": "https://github.com/markward/example-mod",
+      "sha256": "be6ded59134082e9aa45a5bb0362ea50498aa03b3bc40676edaac7e392b8bfd3",
+      "size": 868,
+      "source": "github",
+      "stale_since": null,
+      "stars": 0,
+      "version": "1.0.0"
+    }
+  ],
+  "topic": "example-mod"
+}
