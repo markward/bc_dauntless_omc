@@ -43,8 +43,10 @@ What is listed always comes from the manifest inside the zip, because that is
 what a player installs. The copy in the repository only shows the repository is
 a mod.
 
-A repository with the topic that fails a rule appears in `unlisted.json` with a
-reason, so its author can see what to fix.
+A repository with the topic and a `mod-manifest.json` that fails another rule
+appears in `unlisted.json` with a reason, so its author can see what to fix. A
+repository with the topic but no `mod-manifest.json` is not treated as a mod:
+it is ignored and appears nowhere.
 
 If GitHub cannot be reached for one repository, its previous entry stays in the
 index, marked with a `stale_since` date, and is dropped once it has been stale

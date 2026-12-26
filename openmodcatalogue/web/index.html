@@ -111,7 +111,7 @@
   </section>
 
   <section id="panel-unlisted" role="tabpanel" aria-labelledby="tab-unlisted" hidden>
-    <p class="count">Repositories that carry the topic but are not in the catalogue, and why.</p>
+    <p class="count">Mod repositories that are not in the catalogue, and why. A repository with no mod-manifest.json is not counted as a mod and is not shown.</p>
     <div id="unlisted"></div>
   </section>
 
@@ -300,7 +300,7 @@ function renderUnlisted(unlisted) {
   const container = document.getElementById("unlisted");
   document.getElementById("tab-unlisted").textContent = "Not listed (" + unlisted.length + ")";
   if (unlisted.length === 0) {
-    container.replaceChildren(el("p", "empty", "Every repository with the topic is listed."));
+    container.replaceChildren(el("p", "empty", "Every mod repository found is listed."));
     return;
   }
   const table = el("table");

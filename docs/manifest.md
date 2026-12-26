@@ -108,14 +108,17 @@ separate list.
 
 ## Why is my mod missing?
 
-Look for your repository in the catalogue's `unlisted.json`. It is published
+First check that `mod-manifest.json` is committed at the top level of your
+repository's default branch. A repository without it is not treated as a mod
+at all: it is ignored, and appears in neither list.
+
+If the file is there, look for your repository in the catalogue's `unlisted.json`. It is published
 next to `index.json`, at an address like
 `https://<account>.github.io/<catalogue-repository>/unlisted.json`. Each entry
 has a `reason` code and a `message` with the detail.
 
 | Reason | What it means | How to fix it |
 | --- | --- | --- |
-| `no-repo-manifest` | The repository has no `mod-manifest.json` at the top level of its default branch. | Commit your manifest there. It must not be empty. |
 | `no-release` | The repository has no published release. Drafts and pre-releases do not count. | Publish a full release. |
 | `no-asset` | The latest release has no file ending in `.mod.zip`. | Attach your mod zip to the release. The automatic "Source code" archives do not count. |
 | `multiple-assets` | The latest release has more than one `.mod.zip` file. | Keep only one. |

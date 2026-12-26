@@ -156,7 +156,11 @@ def _process_asset(
 
 
 def _check_repository_manifest(source: Source, repo: RepoRecord) -> _Outcome | None:
-    """Why the repository does not count as a mod, if it does not.
+    """The outcome for a repository that does not count as a mod, if it does not.
+
+    A repository with no manifest is not a mod at all: it contributes nothing,
+    not even an unlisted entry. One with a manifest that cannot be a manifest
+    is a mod with a fault, which its author needs to see.
 
     This manifest is only a gate, so only its presence and form are checked:
     an author may fill it in when building the release. What gets listed
@@ -165,11 +169,7 @@ def _check_repository_manifest(source: Source, repo: RepoRecord) -> _Outcome | N
     """
     raw = source.read_file(repo, MANIFEST_NAME, MAX_MANIFEST_BYTES + 1)
     if raw is None:
-        return _unlisted(
-            repo,
-            "no-repo-manifest",
-            f"the repository has no {MANIFEST_NAME} at its top level",
-        )
+        return _Outcome()
     try:
         check_manifest_file(raw)
     except ManifestError as error:

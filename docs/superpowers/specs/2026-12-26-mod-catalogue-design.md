@@ -210,9 +210,10 @@ each is tens of gigabytes on a first run. Two changes cut that down.
   `mod-manifest.json` holding a JSON object at the top level of its default
   branch before its release is looked at. Only its presence and form are
   checked, so an author may complete it when building the release. One small request, outside the host's API quota,
-  turns away repositories that carry the topic by accident (reason
-  `no-repo-manifest`, or `invalid-manifest` with a message beginning "in the
-  repository:"). This copy is only a gate: nothing from it is stored, so it
+  turns away repositories that carry the topic by accident. A repository
+  with no such file is ignored altogether and appears in neither list; one
+  whose file is empty or not a JSON object is unlisted as `invalid-manifest`
+  with a message beginning "in the repository:". This copy is only a gate: nothing from it is stored, so it
   may be ahead of the latest release. A listed mod whose repository loses
   the file is delisted on the next build; if the host cannot be reached for
   the check, the mod is kept as stale like any other host failure.

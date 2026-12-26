@@ -7,7 +7,7 @@ Each build publishes three data files side by side, normally at
 | --- | --- |
 | `index.json` | The listed mods and their items. |
 | `index.sqlite` | The same mods and items as a SQLite database. |
-| `unlisted.json` | Repositories with the topic that are not listed, and why. |
+| `unlisted.json` | Mod repositories that are not listed, and why. A repository with the topic but no `mod-manifest.json` is not a mod and is left out of both files. |
 
 It also publishes `index.html`, a web page for people that reads `index.json`
 and `unlisted.json` in the browser. The page is not part of the format: build

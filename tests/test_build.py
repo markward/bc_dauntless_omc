@@ -454,16 +454,14 @@ def test_unexpected_discovery_error_still_fails_the_build(tmp_path):
 # The repository's own manifest: a gate before any release is looked at.
 
 
-def test_repository_without_a_manifest_is_not_looked_at_further(tmp_path):
+def test_repository_without_a_manifest_is_ignored_altogether(tmp_path):
     source = one_mod()
     source.files = {"fake:alice/pack": None}
 
     catalogue = run(tmp_path, source)
 
-    assert catalogue.mods == ()
-    (entry,) = catalogue.unlisted
-    assert entry.reason == "no-repo-manifest"
-    assert entry.fingerprint is None
+    assert catalogue.mods == () and catalogue.items == ()
+    assert catalogue.unlisted == ()
     assert source.release_lookups == []
     assert source.downloaded == []
 
@@ -529,8 +527,7 @@ def test_listed_mod_that_removes_its_repository_manifest_is_delisted(tmp_path):
     catalogue = run(tmp_path, source, previous=previous)
 
     assert catalogue.mods == () and catalogue.items == ()
-    (entry,) = catalogue.unlisted
-    assert entry.reason == "no-repo-manifest"
+    assert catalogue.unlisted == ()
     assert source.release_lookups == []
 
 
