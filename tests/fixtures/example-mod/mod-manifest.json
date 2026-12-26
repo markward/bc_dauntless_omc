@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "id": "example-mod",
+  "name": "Example Mod",
+  "version": "1.0.0",
+  "items": [{ "kind": "scenario", "id": "example", "title": "Example" }]
+}

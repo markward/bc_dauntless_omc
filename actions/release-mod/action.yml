@@ -1,0 +1,86 @@
+name: Release mod
+description: >-
+  Check a mod's manifest, build the zip the catalogue lists, and publish it as a
+  release. Linux runners.
+inputs:
+  root:
+    description: >-
+      The mod's folder, relative to the repository root. It holds
+      mod-manifest.json and its contents become the contents of the zip.
+    default: .
+  include:
+    description: >-
+      Files or folders to put in the zip, one per line, relative to root. Empty
+      means everything in root.
+    default: ""
+  dry-run:
+    description: "true to build and check the zip but publish nothing."
+    default: "false"
+  token:
+    description: Used to look for and create the release.
+    default: ${{ github.token }}
+outputs:
+  released:
+    description: "true if this run published a release, otherwise false."
+    value: ${{ steps.publish.outputs.released || 'false' }}
+  tag:
+    description: The tag for this version, v<version>.
+    value: ${{ steps.package.outputs.tag }}
+  asset:
+    description: Path of the zip that was built.
+    value: ${{ steps.package.outputs.asset }}
+runs:
+  using: composite
+  steps:
+    # A third-party action, so pinned to a commit rather than a tag.
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        # Its cache is keyed on a lock file in the author's repository.
+        enable-cache: false
+    - id: package
+      shell: bash
+      env:
+        INPUT_ROOT: ${{ inputs.root }}
+        INPUT_INCLUDE: ${{ inputs.include }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        # So that nothing the job put there stands in for the code run here.
+        PYTHONPATH: ""
+      run: |
+        # A value such as "yes" must not be taken to mean "publish".
+        case "${INPUT_DRY_RUN,,}" in
+          true | false) ;;
+          *)
+            echo "::error::dry-run must be true or false"
+            exit 1
+            ;;
+        esac
+        include=()
+        while IFS= read -r line; do
+          line=${line%$'\r'}
+          if [[ -n ${line//[[:space:]]/} ]]; then
+            include+=("--include=$line")
+          fi
+        done <<<"$INPUT_INCLUDE"
+        # --directory runs the catalogue's own code and locked dependencies, so
+        # every path given here has to be absolute.
+        result=$(uv run --locked --no-dev --directory "$GITHUB_ACTION_PATH/../.." \
+          python -m openmodcatalogue package \
+          --repo "$GITHUB_WORKSPACE" \
+          --root "$GITHUB_WORKSPACE/$INPUT_ROOT" \
+          --out "$RUNNER_TEMP/release-mod" \
+          "${include[@]}")
+        while IFS= read -r line; do
+          case $line in
+            asset=* | tag=* | name=*) echo "$line" >>"$GITHUB_OUTPUT" ;;
+          esac
+        done <<<"$result"
+    - id: publish
+      if: inputs.dry-run != 'true'
+      shell: bash
+      env:
+        TAG: ${{ steps.package.outputs.tag }}
+        NAME: ${{ steps.package.outputs.name }}
+        ASSET: ${{ steps.package.outputs.asset }}
+        GH_TOKEN: ${{ inputs.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: VERSION="${TAG#v}" bash "$GITHUB_ACTION_PATH/publish.sh"

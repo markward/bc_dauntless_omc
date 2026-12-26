@@ -14,6 +14,17 @@ A catalogue finds mods by itself. There is nothing to submit and nobody to ask.
    your mod is delisted. That copy only has to exist and be a JSON object,
    so it can be a template you complete when you build the zip; the copy
    inside the zip is the one that must be complete and valid.
+
+Then publish a release with your mod attached, either way below.
+
+### The easy way: the release action
+
+Add [this workflow](examples/release-mod.yml) to your repository. It checks your
+manifest, builds the zip and publishes the release whenever you change
+`version` and push. See [Releasing with the action](releasing.md).
+
+### By hand
+
 4. Zip your mod with `mod-manifest.json` **at the root of the zip, not inside a
    folder**. Zip the folder's contents, not the folder. Use normal zip
    compression (deflate), with no password.
@@ -21,6 +32,8 @@ A catalogue finds mods by itself. There is nothing to submit and nobody to ask.
    `my-mod-1.0.0.mod.zip`. The ending is case-sensitive.
 6. Publish a release and attach that file. The release must not be a draft or a
    pre-release, and must have exactly one `.mod.zip` file.
+
+### After publishing
 
 Your mod appears after the catalogue's next build, normally within a day. The
 catalogue reads the release GitHub marks as "Latest". If that release breaks a

@@ -55,9 +55,17 @@ for 14 days.
 Forks are listed like any other repository, with a `fork` flag so that
 near-duplicates can be told apart.
 
+## Releasing a mod
+
+The repository also provides a GitHub Action,
+[`actions/release-mod`](docs/releasing.md), that mod authors add to their own
+repositories. It checks the manifest with the catalogue's own code, builds the
+`.mod.zip` and publishes the release. Using it is optional.
+
 ## Documentation
 
 - [Getting your mod listed](docs/manifest.md), for mod authors
+- [Releasing with the action](docs/releasing.md), for mod authors
 - [The published files](docs/index-format.md), for programs that read the catalogue
 - [Running your own catalogue](docs/running-your-own.md)
 
@@ -92,9 +100,7 @@ Each of these is still to be designed:
 
 1. Player feedback through GitHub Discussions: one discussion per mod, with
    reaction and comment counts carried into the index.
-2. A shared release Action that mod authors use to build and publish their
-   `.mod.zip`.
-3. Codeberg as a second source.
+2. Codeberg as a second source.
 
 ## Licence
 

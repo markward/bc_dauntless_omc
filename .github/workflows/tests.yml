@@ -13,3 +13,27 @@ jobs:
       # A third-party action, so pinned to a commit rather than a tag.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --locked pytest -q
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # The fixture mod stands in a folder, so the repository needs a manifest
+      # at its top level, as an author's would. This one has none of its own.
+      - run: echo '{}' > mod-manifest.json
+      - id: release
+        uses: ./actions/release-mod
+        with:
+          root: tests/fixtures/example-mod
+          dry-run: true
+      - env:
+          RELEASED: ${{ steps.release.outputs.released }}
+          TAG: ${{ steps.release.outputs.tag }}
+          ASSET: ${{ steps.release.outputs.asset }}
+        run: |
+          test "$RELEASED" = false
+          test "$TAG" = v1.0.0
+          test -f "$ASSET"
+          [[ $ASSET == *.mod.zip ]]
