@@ -15,6 +15,7 @@ from openmodcatalogue.model import Asset, Release, RepoRecord
 from openmodcatalogue.sources.base import ResultCapError, SourceError
 
 API = "https://api.github.com"
+RAW = "https://raw.githubusercontent.com"
 PAGE_SIZE = 100
 RESULT_CAP = 1000  # a search returns no more results than this
 ATTEMPTS = 3  # tries in all for a request that fails in passing
@@ -55,6 +56,18 @@ def _urllib_transport(url: str, headers: Mapping[str, str]) -> Response:
             return Response(error.code, dict(error.headers), b"")
 
 
+def _urllib_range_transport(url: str, headers: Mapping[str, str]) -> Response:
+    """Like the plain transport, but the body is read only for a partial
+    answer: a host that ignores the Range header would send the whole file."""
+    try:
+        with urlopen(_request(url, headers), timeout=TIMEOUT) as response:
+            body = response.read() if response.status == 206 else b""
+            return Response(response.status, dict(response.headers), body)
+    except HTTPError as error:
+        with error:
+            return Response(error.code, dict(error.headers), b"")
+
+
 def _copy(response, file) -> None:
     shutil.copyfileobj(response, file)
     # A connection dropped part way reads as a normal end of file.
@@ -79,6 +92,7 @@ class GitHubSource:
         token: str | None = None,
         transport: Transport | None = None,
         downloader: Downloader | None = None,
+        range_transport: Transport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], float] = time.time,
     ):
@@ -91,6 +105,7 @@ class GitHubSource:
             self._headers["Authorization"] = f"Bearer {token}"
         self._transport = transport or _urllib_transport
         self._downloader = downloader or _urllib_download
+        self._range_transport = range_transport or _urllib_range_transport
         self._sleep = sleep
         self._now = now
 
@@ -138,15 +153,39 @@ class GitHubSource:
                     download_url=_field(url, asset, "browser_download_url", str),
                     uploaded_at=_field(url, asset, "updated_at", str),
                     downloads=_field(url, asset, "download_count", int, optional=True),
+                    sha256=_sha256(_field(url, asset, "digest", str, optional=True)),
                 )
                 for asset in _field(url, data, "assets", list)
             ),
         )
 
+    def read_file(self, repo: RepoRecord, path: str, max_bytes: int) -> bytes | None:
+        owner, name = quote(repo.owner, safe=""), quote(repo.name, safe="")
+        # HEAD is the default branch. Not an API call, so it does not count
+        # against the API's rate limit.
+        url = f"{RAW}/{owner}/{name}/HEAD/{quote(path)}"
+        response = self._ranged(url, 0, max_bytes)
+        if response.status == 404:
+            return None
+        if response.status == 206:
+            return response.body[:max_bytes]
+        if response.status == 200:
+            # The range was ignored; the transport did not read the body.
+            return self._whole_file(url)[:max_bytes]
+        raise SourceError(f"{url}: HTTP {response.status}")
+
+    def read_range(self, asset: Asset, start: int, end: int) -> bytes | None:
+        url = asset.download_url
+        response = self._ranged(url, start, end)
+        if response.status == 206:
+            return response.body if len(response.body) == end - start else None
+        if response.status in (200, 416):
+            return None  # this host, or this file, cannot be read in part
+        raise SourceError(f"{url}: HTTP {response.status}")
+
     def download(self, asset: Asset, dest: Path) -> None:
         url = asset.download_url
-        # Public assets need no token, so it is not sent wherever they live.
-        headers = {k: v for k, v in self._headers.items() if k != "Authorization"}
+        headers = self._public_headers()
 
         def attempt() -> Response:
             try:
@@ -158,6 +197,21 @@ class GitHubSource:
         response = self._retrying(url, attempt)
         if response.status != 200:
             raise SourceError(f"{url}: HTTP {response.status}")
+
+    def _public_headers(self) -> dict[str, str]:
+        # Public files need no token, so it is not sent wherever they live.
+        return {k: v for k, v in self._headers.items() if k != "Authorization"}
+
+    def _ranged(self, url: str, start: int, end: int) -> Response:
+        headers = {**self._public_headers(), "Range": f"bytes={start}-{end - 1}"}
+        return self._retrying(url, lambda: self._range_transport(url, headers))
+
+    def _whole_file(self, url: str) -> bytes:
+        headers = self._public_headers()
+        response = self._retrying(url, lambda: self._transport(url, headers))
+        if response.status != 200:
+            raise SourceError(f"{url}: HTTP {response.status}")
+        return response.body
 
     def _search_page(self, url: str) -> tuple[int, list[RepoRecord]]:
         data = _json(url, self._get(url, _incomplete))
@@ -232,6 +286,14 @@ class GitHubSource:
         except (KeyError, ValueError):
             pass
         return None
+
+
+def _sha256(digest: str | None) -> str | None:
+    """The hex checksum in a digest such as "sha256:ab12...", if it is one."""
+    algorithm, _, value = (digest or "").partition(":")
+    if algorithm == "sha256" and len(value) == 64 and not set(value) - set("0123456789abcdef"):
+        return value
+    return None
 
 
 def _incomplete(response: Response) -> str | None:

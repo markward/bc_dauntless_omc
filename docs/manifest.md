@@ -8,7 +8,9 @@ A catalogue finds mods by itself. There is nothing to submit and nobody to ask.
 2. Add the catalogue's **topic** to the repository (on the repository's main
    page, the gear next to "About"). Whoever runs the catalogue tells you the
    topic.
-3. Write a `mod-manifest.json` (below).
+3. Write a `mod-manifest.json` (below) and commit it at the top level of the
+   repository's default branch. The catalogue checks for it there before it
+   looks at your releases.
 4. Zip your mod with `mod-manifest.json` **at the root of the zip, not inside a
    folder**. Zip the folder's contents, not the folder. Use normal zip
    compression (deflate), with no password.
@@ -110,13 +112,14 @@ has a `reason` code and a `message` with the detail.
 
 | Reason | What it means | How to fix it |
 | --- | --- | --- |
+| `no-repo-manifest` | The repository has no `mod-manifest.json` at the top level of its default branch. | Commit your manifest there. |
 | `no-release` | The repository has no published release. Drafts and pre-releases do not count. | Publish a full release. |
 | `no-asset` | The latest release has no file ending in `.mod.zip`. | Attach your mod zip to the release. The automatic "Source code" archives do not count. |
 | `multiple-assets` | The latest release has more than one `.mod.zip` file. | Keep only one. |
 | `bad-zip` | The zip cannot be read: it is damaged or password-protected, or the manifest uses an unsupported compression method. | Make the zip again with normal (deflate) compression and upload it. |
 | `no-manifest` | There is no `mod-manifest.json` at the root of the zip. | Zip the folder's contents, not the folder, and check the file name. |
 | `manifest-too-large` | The manifest is over 1 MB uncompressed. | Make it smaller. |
-| `invalid-manifest` | The manifest is not valid UTF-8 JSON, or breaks a field rule. The message says where. | Correct the manifest, zip again and upload. |
+| `invalid-manifest` | The manifest is not valid UTF-8 JSON, or breaks a field rule. The message says where. If it begins "in the repository:", the problem is in the copy committed to your repository; otherwise it is in the zip. | Correct the manifest. For the repository's copy, commit the fix. For the zip's, zip again and upload. |
 | `fetch-failed` | GitHub could not be reached, or gave an unusable answer, while reading your repository. | Usually nothing: the next build tries again. |
 | `internal-error` | The catalogue hit an unexpected problem reading this release. | Publish a new release, and report it to whoever runs the catalogue. |
 
@@ -125,7 +128,12 @@ catalogue remembers the file it rejected and normally does not download it
 again (it may once more if your repository could not be reached in between, with
 the same result). To fix the problem, upload a corrected `.mod.zip`: replace the
 file on the release, or publish a new release. Editing the manifest in the
-repository alone changes nothing.
+repository alone does not change what is listed: the listing always comes from
+the manifest inside the zip.
+
+The copy in the repository is only an entry check, made for mods that are not
+yet listed. It can be ahead of your latest release without any effect on the
+listing.
 
 An `internal-error` that happened while reading your mod zip is remembered in
 the same way.

@@ -452,3 +452,126 @@ def test_transport_turns_an_http_error_into_a_response(monkeypatch):
 
 def test_default_transport_and_downloader_need_no_setup():
     assert GitHubSource().name == "github"
+
+
+# The repository's own files, and parts of a release file.
+
+RAW_FILE = "https://raw.githubusercontent.com/alice/alpha/HEAD/mod-manifest.json"
+
+
+def make_ranged(responses, plain=None):
+    ranged = FakeTransport(responses)
+    source, transport, sleeps = make(plain, range_transport=ranged, token="secret")
+    return source, ranged, transport, sleeps
+
+
+def test_latest_release_reads_the_checksum():
+    digest = "sha256:" + "ab" * 32
+    release = {
+        "tag_name": "v1",
+        "published_at": "2026-11-30T12:00:00Z",
+        "assets": [
+            {"name": "a.mod.zip", "size": 1, "browser_download_url": "u/a",
+             "updated_at": "t", "download_count": 0, "digest": digest},
+            {"name": "b.mod.zip", "size": 1, "browser_download_url": "u/b",
+             "updated_at": "t", "download_count": 0, "digest": "md5:abcd"},
+            {"name": "c.mod.zip", "size": 1, "browser_download_url": "u/c",
+             "updated_at": "t", "download_count": 0},
+        ],
+    }
+    source, _, _ = make({LATEST: [body(release)]})
+
+    assets = source.latest_release(REPO).assets
+
+    assert [asset.sha256 for asset in assets] == ["ab" * 32, None, None]
+
+
+def test_read_file_asks_for_the_start_of_the_file_on_the_default_branch():
+    source, ranged, _, _ = make_ranged({RAW_FILE: [Response(206, {}, b"{}")]})
+
+    assert source.read_file(REPO, "mod-manifest.json", 500) == b"{}"
+
+    ((url, headers),) = ranged.calls
+    assert url == RAW_FILE
+    assert headers["Range"] == "bytes=0-499"
+    assert "Authorization" not in headers
+
+
+def test_read_file_missing_is_none():
+    source, _, _, _ = make_ranged({RAW_FILE: [status(404)]})
+
+    assert source.read_file(REPO, "mod-manifest.json", 500) is None
+
+
+def test_read_file_never_returns_more_than_asked():
+    source, _, _, _ = make_ranged({RAW_FILE: [Response(206, {}, b"x" * 900)]})
+
+    assert len(source.read_file(REPO, "mod-manifest.json", 500)) == 500
+
+
+def test_read_file_when_the_range_is_ignored():
+    source, _, transport, _ = make_ranged(
+        {RAW_FILE: [status(200)]}, {RAW_FILE: [Response(200, {}, b"whole file")]}
+    )
+
+    assert source.read_file(REPO, "mod-manifest.json", 5) == b"whole"
+    ((_, headers),) = transport.calls
+    assert "Authorization" not in headers
+
+
+def test_read_file_failure_raises_source_error():
+    source, _, _, _ = make_ranged({RAW_FILE: [status(403)]})
+
+    with pytest.raises(SourceError):
+        source.read_file(REPO, "mod-manifest.json", 500)
+
+
+def test_read_file_server_error_is_retried():
+    source, _, _, sleeps = make_ranged(
+        {RAW_FILE: [status(502), Response(206, {}, b"{}")]}
+    )
+
+    assert source.read_file(REPO, "mod-manifest.json", 500) == b"{}"
+    assert sleeps == [1]
+
+
+def test_read_range_asks_for_exactly_those_bytes():
+    source, ranged, _, _ = make_ranged(
+        {ASSET.download_url: [Response(206, {}, b"0123456789")]}
+    )
+
+    assert source.read_range(ASSET, 100, 110) == b"0123456789"
+
+    ((url, headers),) = ranged.calls
+    assert url == ASSET.download_url
+    assert headers["Range"] == "bytes=100-109"
+    assert "Authorization" not in headers
+
+
+@pytest.mark.parametrize(
+    "answer", [status(200), status(416), Response(206, {}, b"too short")]
+)
+def test_read_range_is_none_when_parts_cannot_be_served(answer):
+    source, _, _, _ = make_ranged({ASSET.download_url: [answer]})
+
+    assert source.read_range(ASSET, 100, 110) is None
+
+
+def test_read_range_failure_raises_source_error():
+    source, _, _, _ = make_ranged({ASSET.download_url: [status(404)]})
+
+    with pytest.raises(SourceError):
+        source.read_range(ASSET, 100, 110)
+
+
+def test_range_transport_reads_the_body_only_of_a_partial_answer(monkeypatch):
+    class Answer(BytesIO):
+        def __init__(self, status):
+            super().__init__(b"content")
+            self.status = status
+            self.headers = {}
+
+    for code, expected in ((206, b"content"), (200, b"")):
+        monkeypatch.setattr(github, "urlopen", lambda request, timeout, c=code: Answer(c))
+        response = github._urllib_range_transport("https://host.test/f", {"Range": "bytes=0-6"})
+        assert (response.status, response.body) == (code, expected)

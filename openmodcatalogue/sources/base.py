@@ -28,6 +28,16 @@ class Source(Protocol):
         """The repository's latest release, or None if it has none."""
         ...
 
+    def read_file(self, repo: RepoRecord, path: str, max_bytes: int) -> bytes | None:
+        """The first `max_bytes` of the file at `path` on the repository's
+        default branch, or None if there is no such file."""
+        ...
+
+    def read_range(self, asset: Asset, start: int, end: int) -> bytes | None:
+        """The asset's bytes from `start` up to, not including, `end`, or None
+        if the host cannot serve part of a file."""
+        ...
+
     def download(self, asset: Asset, dest: Path) -> None:
         """Save the asset's file to `dest`."""
         ...

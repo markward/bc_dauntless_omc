@@ -96,10 +96,12 @@ one interface.
 A repository is **listed** when all of these hold:
 
 1. It is public and carries the configured topic.
-2. Its latest published, non-pre-release release has exactly one asset whose
+2. It has a valid `mod-manifest.json` at the top level of its default branch
+   (added 2026-12-26, see "Reading less" below).
+3. Its latest published, non-pre-release release has exactly one asset whose
    name ends in `.mod.zip`.
-3. That zip has `mod-manifest.json` at its root.
-4. The manifest is valid against the schema below.
+4. That zip has `mod-manifest.json` at its root.
+5. That manifest is valid against the schema below.
 
 A repository that has the topic but fails any rule goes into `unlisted.json`
 with a machine-readable reason code and a one-line message, so authors can see
@@ -198,6 +200,31 @@ A failure on one repository never fails the build. There are three cases:
 **Forks are listed** like any other repository (the GitHub search asks for
 them explicitly), and each mod records a `fork` flag so consumers can tell
 near-duplicates apart.
+
+### Reading less (added 2026-12-26)
+
+Downloading every release in full does not scale: hundreds of mods at 100 MB
+each is tens of gigabytes on a first run. Two changes cut that down.
+
+- **A gate in the repository.** A repository not already listed must have a
+  valid `mod-manifest.json` at the top level of its default branch before its
+  release is looked at. One small request, outside the host's API quota,
+  turns away repositories that carry the topic by accident (reason
+  `no-repo-manifest`, or `invalid-manifest` with a message beginning "in the
+  repository:"). This copy is only a gate: nothing from it is stored, so it
+  may be ahead of the latest release. A mod that is already listed is not
+  asked again.
+- **Reading part of the zip.** A zip's table of contents is at its end. When
+  the host reports the asset's SHA-256 and can serve part of a file, the
+  build fetches only the blocks holding the table of contents and the
+  manifest, and takes the checksum from the host. If the host offers neither,
+  or more than 8 MiB of the file would be needed, it downloads the whole file
+  as before.
+
+Sources gain two methods for this: `read_file(repo, path, max_bytes)` and
+`read_range(asset, start, end)`; assets gain an optional `sha256`.
+
+Not yet known: whether GitHub counts a partial read as a download.
 
 ## Output
 

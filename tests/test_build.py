@@ -1,3 +1,4 @@
+import json
 import hashlib
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
@@ -445,3 +446,165 @@ def test_unexpected_discovery_error_still_fails_the_build(tmp_path):
 
     with pytest.raises(KeyError):
         run(tmp_path, source)
+
+
+# The repository's own manifest: a gate before any release is looked at.
+
+
+def test_repository_without_a_manifest_is_not_looked_at_further(tmp_path):
+    source = one_mod()
+    source.files = {"fake:alice/pack": None}
+
+    catalogue = run(tmp_path, source)
+
+    assert catalogue.mods == ()
+    (entry,) = catalogue.unlisted
+    assert entry.reason == "no-repo-manifest"
+    assert entry.fingerprint is None
+    assert source.release_lookups == []
+    assert source.downloaded == []
+
+
+def test_repository_with_an_invalid_manifest_is_not_looked_at_further(tmp_path):
+    source = one_mod()
+    source.files = {"fake:alice/pack": b'{"format": 1}'}
+
+    (entry,) = run(tmp_path, source).unlisted
+
+    assert entry.reason == "invalid-manifest"
+    assert entry.message.startswith("in the repository: ")
+    assert source.release_lookups == []
+
+
+def test_oversized_repository_manifest_is_refused(tmp_path):
+    source = one_mod()
+    source.files = {"fake:alice/pack": b" " * 2_000_000}
+
+    (entry,) = run(tmp_path, source).unlisted
+
+    assert entry.reason == "manifest-too-large"
+    assert source.release_lookups == []
+
+
+def test_listing_comes_from_the_release_not_the_repository(tmp_path):
+    ahead = {**EXAMPLE_MANIFEST, "version": "9.9.9", "name": "Not released yet"}
+    source = one_mod()
+    source.files = {"fake:alice/pack": json.dumps(ahead).encode()}
+
+    (mod,) = run(tmp_path, source).mods
+
+    assert mod.version == EXAMPLE_MANIFEST["version"]
+    assert mod.name == EXAMPLE_MANIFEST["name"]
+
+
+def test_listed_mod_is_not_asked_for_its_repository_manifest_again(tmp_path):
+    previous = as_previous(run(tmp_path, one_mod()))
+    source = one_mod()
+    source.files = {"fake:alice/pack": None}
+
+    catalogue = run(tmp_path, source, previous=previous)
+
+    assert len(catalogue.mods) == 1
+    assert source.file_reads == []
+
+
+def test_repository_manifest_fixed_later_is_picked_up(tmp_path):
+    broken = one_mod()
+    broken.files = {"fake:alice/pack": None}
+    previous = as_previous(run(tmp_path, broken))
+
+    catalogue = run(tmp_path, one_mod(), previous=previous)
+
+    assert len(catalogue.mods) == 1 and catalogue.unlisted == ()
+
+
+def test_host_failure_reading_the_repository_manifest(tmp_path):
+    source = one_mod()
+    source.files = {"fake:alice/pack": SourceError("host is down")}
+
+    (entry,) = run(tmp_path, source).unlisted
+
+    assert entry.reason == "fetch-failed"
+
+
+# Reading only part of the release file.
+
+BIG_ZIP = make_zip(EXAMPLE_MANIFEST, padding=1_000_000)
+BIG_SHA = hashlib.sha256(BIG_ZIP).hexdigest()
+
+
+def ranged_mod(content=BIG_ZIP, sha256=BIG_SHA, ranges=True):
+    pack = Asset("pack.mod.zip", len(content), "u/pack", "2026-01-01T00:00:00Z", 5, sha256)
+    return FakeSource(
+        [repo("pack")],
+        {"fake:alice/pack": release("v1", pack)},
+        {"u/pack": content},
+        ranges=ranges,
+    )
+
+
+def test_manifest_is_read_from_part_of_the_file(tmp_path):
+    source = ranged_mod()
+
+    catalogue = run(tmp_path, source)
+
+    (mod,) = catalogue.mods
+    assert mod.sha256 == BIG_SHA
+    assert len(catalogue.items) == 3
+    assert source.downloaded == []
+    fetched = sum(end - start for _, start, end in source.ranged)
+    assert 0 < fetched < len(BIG_ZIP) / 4
+
+
+def test_whole_file_is_downloaded_when_the_host_cannot_serve_parts(tmp_path):
+    source = ranged_mod(ranges=False)
+
+    (mod,) = run(tmp_path, source).mods
+
+    assert source.downloaded == ["u/pack"]
+    assert mod.sha256 == BIG_SHA
+
+
+def test_whole_file_is_downloaded_when_the_host_gives_no_checksum(tmp_path):
+    source = ranged_mod(sha256=None)
+
+    (mod,) = run(tmp_path, source).mods
+
+    assert source.ranged == []
+    assert source.downloaded == ["u/pack"]
+    assert mod.sha256 == BIG_SHA
+
+
+def test_whole_file_is_downloaded_when_too_much_of_it_is_needed(tmp_path, monkeypatch):
+    monkeypatch.setattr("openmodcatalogue.ranged.MAX_RANGED_BYTES", 1000)
+    source = ranged_mod()
+
+    (mod,) = run(tmp_path, source).mods
+
+    assert source.downloaded == ["u/pack"]
+    assert mod.sha256 == BIG_SHA
+
+
+def test_broken_release_read_in_part_is_unlisted_and_remembered(tmp_path):
+    content = make_zip(None, padding=300_000)
+    source = ranged_mod(content, hashlib.sha256(content).hexdigest())
+
+    catalogue = run(tmp_path, source)
+
+    (entry,) = catalogue.unlisted
+    assert entry.reason == "no-manifest"
+    assert entry.fingerprint is not None
+    assert source.downloaded == []
+
+    again = ranged_mod(content, hashlib.sha256(content).hexdigest())
+    run(tmp_path, again, previous=as_previous(catalogue))
+    assert again.ranged == [] and again.downloaded == []
+
+
+def test_host_failure_while_reading_part_of_the_file(tmp_path):
+    source = ranged_mod()
+    source.zips = {"u/pack": SourceError("host is down")}
+
+    (entry,) = run(tmp_path, source).unlisted
+
+    assert entry.reason == "fetch-failed"

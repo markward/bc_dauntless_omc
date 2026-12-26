@@ -100,11 +100,13 @@ The top level has `format`, `generated_at` and `topic` as above, and
 | `repo_url` | string | The repository's web page. |
 | `reason` | string | A [reason code](manifest.md#why-is-my-mod-missing). |
 | `message` | string | A sentence of detail. Its wording may change; use `reason` in programs. |
-| `fingerprint` | object or `null` | The rejected file, so it is not downloaded again (it may be once more after a build where the repository could not be reached). |
+| `fingerprint` | object or `null` | The rejected file, so it is not read again (it may be once more after a build where the repository could not be reached). |
 
 `fingerprint` has `tag`, `asset_name`, `size` and `uploaded_at`. It is set for
-`bad-zip`, `no-manifest`, `manifest-too-large` and `invalid-manifest`, and for
-an `internal-error` that happened while reading a file; it is `null` otherwise.
+`bad-zip`, `no-manifest`, `manifest-too-large` and `invalid-manifest` when the
+problem is in the release's zip, and for an `internal-error` that happened
+while reading a file; it is `null` otherwise, including when the problem is in
+the manifest committed to the repository.
 
 ## `index.sqlite`
 

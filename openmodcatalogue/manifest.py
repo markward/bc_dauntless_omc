@@ -5,6 +5,7 @@ import zipfile
 import zlib
 from functools import cache
 from pathlib import Path
+from typing import BinaryIO
 
 from jsonschema import Draft202012Validator
 
@@ -58,18 +59,36 @@ def validate_manifest(data: object) -> dict:
     return data
 
 
-def read_manifest_from_zip(path: Path) -> dict:
-    """Return the validated manifest at the root of the zip at `path`."""
-    return validate_manifest(_parse(_read_entry(path)))
+def parse_manifest(raw: bytes) -> dict:
+    """Return the validated manifest held in `raw`, the bytes of a manifest file."""
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise _too_large()
+    return validate_manifest(_parse(raw))
 
 
-def _read_entry(path: Path) -> bytes:
-    with open(path, "rb") as file:
-        try:
-            with zipfile.ZipFile(file) as archive:
-                return _read_manifest_entry(archive)
-        except _ZIP_ERRORS as error:
-            raise ManifestError("bad-zip", f"cannot read the zip: {error}") from error
+def read_manifest_from_zip(source: Path | BinaryIO) -> dict:
+    """Return the validated manifest at the root of a zip.
+
+    `source` is the zip's path, or the zip as an open, seekable binary file.
+    """
+    if isinstance(source, Path):
+        with open(source, "rb") as file:
+            return validate_manifest(_parse(_read_entry(file)))
+    return validate_manifest(_parse(_read_entry(source)))
+
+
+def _too_large() -> ManifestError:
+    return ManifestError(
+        "manifest-too-large", f"{MANIFEST_NAME} is over {MAX_MANIFEST_BYTES} bytes"
+    )
+
+
+def _read_entry(file: BinaryIO) -> bytes:
+    try:
+        with zipfile.ZipFile(file) as archive:
+            return _read_manifest_entry(archive)
+    except _ZIP_ERRORS as error:
+        raise ManifestError("bad-zip", f"cannot read the zip: {error}") from error
 
 
 def _read_manifest_entry(archive: zipfile.ZipFile) -> bytes:
@@ -82,11 +101,8 @@ def _read_manifest_entry(archive: zipfile.ZipFile) -> bytes:
             message += f" (found {nested[0]!r}; zip the folder's contents, not the folder)"
         raise ManifestError("no-manifest", message) from None
 
-    too_large = ManifestError(
-        "manifest-too-large", f"{MANIFEST_NAME} is over {MAX_MANIFEST_BYTES} bytes"
-    )
     if info.file_size > MAX_MANIFEST_BYTES:
-        raise too_large
+        raise _too_large()
     # The declared size can lie, so the read is bounded too. zipfile only
     # bounds decompression for these two methods: bzip2 and LZMA entries are
     # expanded in full before the result is trimmed.
@@ -99,7 +115,7 @@ def _read_manifest_entry(archive: zipfile.ZipFile) -> bytes:
     with archive.open(info) as entry:
         raw = entry.read(MAX_MANIFEST_BYTES + 1)
     if len(raw) > MAX_MANIFEST_BYTES:
-        raise too_large
+        raise _too_large()
     return raw
 
 

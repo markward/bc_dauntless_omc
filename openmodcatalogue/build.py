@@ -6,7 +6,13 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from openmodcatalogue.manifest import ManifestError, read_manifest_from_zip
+from openmodcatalogue.manifest import (
+    MANIFEST_NAME,
+    MAX_MANIFEST_BYTES,
+    ManifestError,
+    parse_manifest,
+    read_manifest_from_zip,
+)
 from openmodcatalogue.model import (
     Asset,
     Catalogue,
@@ -18,6 +24,7 @@ from openmodcatalogue.model import (
     RepoRecord,
     Unlisted,
 )
+from openmodcatalogue.ranged import RangedFile, RangeUnavailable
 from openmodcatalogue.sources.base import Source, SourceError
 
 ASSET_SUFFIX = ".mod.zip"
@@ -86,6 +93,13 @@ def _process(
 ) -> _Outcome:
     fingerprint = None
     try:
+        # A mod already listed has shown it is worth reading. Anything else
+        # must first show a manifest in its repository, which costs far less
+        # to check than a release does.
+        if repo.identity not in previous.mods:
+            refusal = _check_repository_manifest(source, repo)
+            if refusal is not None:
+                return refusal
         release = source.latest_release(repo)
         if release is None:
             return _unlisted(repo, "no-release", "the repository has no release")
@@ -135,19 +149,58 @@ def _process_asset(
     ):
         return _unlisted(repo, entry.reason, entry.message, fingerprint)
 
+    try:
+        manifest, sha256 = _read_asset(source, asset, workdir)
+    except ManifestError as error:
+        return _unlisted(repo, error.reason, error.message, fingerprint)
+    return _listed(repo, release, asset, manifest, sha256)
+
+
+def _check_repository_manifest(source: Source, repo: RepoRecord) -> _Outcome | None:
+    """Why the repository is not worth reading a release for, if it is not.
+
+    This manifest is only a gate. What gets listed always comes from the
+    manifest inside the release, which is what a player installs.
+    """
+    raw = source.read_file(repo, MANIFEST_NAME, MAX_MANIFEST_BYTES + 1)
+    if raw is None:
+        return _unlisted(
+            repo,
+            "no-repo-manifest",
+            f"the repository has no {MANIFEST_NAME} at its top level",
+        )
+    try:
+        parse_manifest(raw)
+    except ManifestError as error:
+        return _unlisted(repo, error.reason, f"in the repository: {error.message}")
+    return None
+
+
+def _read_asset(source: Source, asset: Asset, workdir: Path) -> tuple[dict, str]:
+    """The manifest inside the asset, and the asset's SHA-256.
+
+    When the host gives the checksum and can serve part of a file, only the
+    pieces of the zip that hold the manifest are fetched. Otherwise the whole
+    file is downloaded.
+    """
+    if asset.sha256 is not None:
+        ranged = RangedFile(
+            lambda start, end: source.read_range(asset, start, end), asset.size
+        )
+        try:
+            return read_manifest_from_zip(ranged), asset.sha256
+        except RangeUnavailable:
+            pass
+
     # A fixed name: the asset's own name comes from the host.
     path = workdir / f"download{ASSET_SUFFIX}"
     try:
         source.download(asset, path)
         with open(path, "rb") as file:
             sha256 = hashlib.file_digest(file, "sha256").hexdigest()
-        manifest = read_manifest_from_zip(path)
-    except ManifestError as error:
-        return _unlisted(repo, error.reason, error.message, fingerprint)
+        return read_manifest_from_zip(path), sha256
     finally:
         path.unlink(missing_ok=True)
-
-    return _listed(repo, release, asset, manifest, sha256)
 
 
 def _listed(

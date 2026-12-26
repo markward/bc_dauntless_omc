@@ -33,6 +33,7 @@ class Asset:
     download_url: str
     uploaded_at: str
     downloads: int | None
+    sha256: str | None = None  # the host's checksum of the file, if it gives one
 
 
 @dataclass(frozen=True)
