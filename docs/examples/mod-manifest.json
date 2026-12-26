@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "example-cruiser-pack",
+  "name": "Example Cruiser Pack",
+  "version": "1.2.0",
+  "description": "Two cruisers and a skirmish scenario.",
+  "authors": ["A. Modder"],
+  "license": "CC-BY-4.0",
+  "game_version": ">=0.9",
+  "depends": ["github:someone/shared-weapons"],
+  "items": [
+    { "kind": "ship", "id": "cruiser-early", "title": "Cruiser (early)",
+      "attributes": { "era": [2245, 2270], "faction": "Alliance", "role": "cruiser" } },
+    { "kind": "ship", "id": "cruiser-refit", "title": "Cruiser (refit)",
+      "attributes": { "era": [2270, 2290], "faction": "Alliance", "role": "cruiser" } },
+    { "kind": "scenario", "id": "border-skirmish", "title": "Border Skirmish" }
+  ]
+}
