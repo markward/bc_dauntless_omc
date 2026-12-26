@@ -120,10 +120,11 @@ has a `reason` code and a `message` with the detail.
 | `fetch-failed` | GitHub could not be reached, or gave an unusable answer, while reading your repository. | Usually nothing: the next build tries again. |
 
 For `bad-zip`, `no-manifest`, `manifest-too-large` and `invalid-manifest`, the
-catalogue remembers the file it rejected and does not download it again. Upload
-a corrected `.mod.zip` (replace the file on the release, or publish a new
-release) for it to be read again. Editing the manifest in the repository alone
-changes nothing.
+catalogue remembers the file it rejected and normally does not download it
+again (it may once more if your repository could not be reached in between, with
+the same result). To fix the problem, upload a corrected `.mod.zip`: replace the
+file on the release, or publish a new release. Editing the manifest in the
+repository alone changes nothing.
 
 A repository that is not in `unlisted.json` or `index.json` was not found by
 the search: check that it is public and has the right topic, and allow for the

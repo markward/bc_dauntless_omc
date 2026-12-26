@@ -22,11 +22,16 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Fetch previous catalogue data
         run: |
-          if git ls-remote --exit-code --heads origin catalogue-data; then
+          # Exit code 2 means there is no such branch. Any other failure stops
+          # the run: building without the previous data downloads every mod again.
+          rc=0; git ls-remote --exit-code --heads origin catalogue-data || rc=$?
+          if [ "$rc" -eq 0 ]; then
             git fetch origin catalogue-data
             git worktree add -B catalogue-data data FETCH_HEAD
-          else
+          elif [ "$rc" -eq 2 ]; then
             git worktree add --orphan -b catalogue-data data
+          else
+            exit "$rc"
           fi
       - name: Build
         env:

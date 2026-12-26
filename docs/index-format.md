@@ -60,7 +60,8 @@ need not be a web address.
 
 Only the keys marked "or `null`" can be `null`. `stars` and `downloads` are
 `null` when the host does not provide them, which is not the same as zero.
-`downloads` includes the catalogue's own download of the file.
+`downloads` is read before the catalogue downloads a file, so the build that
+first reads a file does not count its own download; later builds do.
 
 ### `stale_since`
 
