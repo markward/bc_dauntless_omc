@@ -125,7 +125,7 @@ def test_discover_yields_each_repository_once():
     assert [repo.name for repo in source.discover("my-mods")] == ["alpha", "beta"]
 
 
-def test_discover_stops_when_a_page_is_empty():
+def test_discover_raises_when_a_page_is_empty_too_soon():
     source, transport, _ = make(
         {
             SEARCH + "1": [ok("search_page1.json")],
@@ -133,8 +133,18 @@ def test_discover_stops_when_a_page_is_empty():
         }
     )
 
-    assert len(list(source.discover("my-mods"))) == 2
+    with pytest.raises(SourceError, match=r"page=2: .*2 of 3"):
+        list(source.discover("my-mods"))
     assert len(transport.calls) == 2
+
+
+def test_discover_with_no_results_ends_normally():
+    source, transport, _ = make(
+        {SEARCH + "1": [body({"total_count": 0, "items": []})]}
+    )
+
+    assert list(source.discover("my-mods")) == []
+    assert len(transport.calls) == 1
 
 
 def test_discover_over_cap_raises_before_yielding():
@@ -360,8 +370,12 @@ def test_download_uses_asset_url_and_destination(tmp_path):
     assert dest.read_bytes() == b"zip bytes"
     ((url, headers, path),) = downloader.calls
     assert (url, path) == (ASSET.download_url, dest)
-    assert headers["Authorization"] == "Bearer secret"
-    assert headers["User-Agent"] == "openmodcatalogue"
+    # Public assets need no token, so it does not travel to them.
+    assert headers == {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "openmodcatalogue",
+    }
 
 
 def test_download_failure_raises_source_error(tmp_path):
@@ -420,6 +434,20 @@ def test_complete_download_is_copied(headers):
     github._copy(FakeHTTPBody(b"abc", headers), dest)
 
     assert dest.getvalue() == b"abc"
+
+
+def test_transport_turns_an_http_error_into_a_response(monkeypatch):
+    headers = Message()
+    headers["Retry-After"] = "7"
+
+    def refuse(request, timeout):
+        raise HTTPError(request.full_url, 429, "slow down", headers, BytesIO(b"no"))
+
+    monkeypatch.setattr(github, "urlopen", refuse)
+
+    response = github._urllib_transport(LATEST, {})
+
+    assert response == Response(429, {"Retry-After": "7"}, b"")
 
 
 def test_default_transport_and_downloader_need_no_setup():

@@ -73,6 +73,9 @@ def test_error_message_stays_short_for_huge_values():
     with pytest.raises(ManifestError) as e:
         validate_manifest({**EXAMPLE_MANIFEST, "id": "A" * 100_000})
     assert len(e.value.message) <= 300 and "\n" not in e.value.message
+    # The value is what gets shortened, not where it is or what rule it broke.
+    assert e.value.message.startswith("$.id: 'AAA")
+    assert e.value.message.endswith("does not match '^[a-z0-9]+(-[a-z0-9]+)*$'")
 
 
 def test_minimal_manifest_is_valid():

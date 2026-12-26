@@ -112,8 +112,13 @@ class GitHubSource:
                     seen.add(repo.identity)
                     yield repo
             read += len(repos)
-            if read >= total or not repos:
+            if read >= total:
                 return
+            if not repos:
+                # Carrying on would drop the rest of the mods without a word.
+                raise SourceError(
+                    f"{url}{page}: empty page after {read} of {total} results"
+                )
             page += 1
 
     def latest_release(self, repo: RepoRecord) -> Release | None:
@@ -140,10 +145,12 @@ class GitHubSource:
 
     def download(self, asset: Asset, dest: Path) -> None:
         url = asset.download_url
+        # Public assets need no token, so it is not sent wherever they live.
+        headers = {k: v for k, v in self._headers.items() if k != "Authorization"}
 
         def attempt() -> Response:
             try:
-                self._downloader(url, self._headers, dest)
+                self._downloader(url, headers, dest)
             except HTTPError as error:
                 return Response(error.code, dict(error.headers or {}), b"")
             return Response(200, {}, b"")

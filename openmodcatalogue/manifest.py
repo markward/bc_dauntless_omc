@@ -26,7 +26,10 @@ class ManifestError(Exception):
 
     def __init__(self, reason: str, message: str):
         if len(message) > _MAX_MESSAGE_CHARS:
-            message = message[: _MAX_MESSAGE_CHARS - 3] + "..."
+            # Cut the middle, where an echoed value sits: the start says
+            # where the problem is and the end says which rule was broken.
+            kept = _MAX_MESSAGE_CHARS - 3
+            message = f"{message[: kept // 2]}...{message[-(kept - kept // 2):]}"
         super().__init__(f"{reason}: {message}")
         self.reason = reason
         self.message = message

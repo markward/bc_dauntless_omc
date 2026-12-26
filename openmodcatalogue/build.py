@@ -22,6 +22,7 @@ from openmodcatalogue.sources.base import Source, SourceError
 
 ASSET_SUFFIX = ".mod.zip"
 STALE_DAYS = 14  # how long a mod stays listed while its host keeps failing
+_MAX_ERROR_CHARS = 200  # of an unexpected exception's text
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ def build(
     """Catalogue every repository the sources find for `topic`.
 
     A failure to search a host raises SourceError. A failure on one
-    repository only affects that repository.
+    repository, expected or not, only affects that repository.
     """
     now = now.astimezone(UTC)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -83,6 +84,7 @@ def _process(
     today: date,
     workdir: Path,
 ) -> _Outcome:
+    fingerprint = None
     try:
         release = source.latest_release(repo)
         if release is None:
@@ -100,9 +102,16 @@ def _process(
                 "multiple-assets",
                 f"release {release.tag} has more than one file ending in {ASSET_SUFFIX}",
             )
-        return _process_asset(source, repo, release, assets[0], previous, workdir)
+        asset = assets[0]
+        fingerprint = Fingerprint(release.tag, asset.name, asset.size, asset.uploaded_at)
+        return _process_asset(
+            source, repo, release, asset, fingerprint, previous, workdir
+        )
     except SourceError as error:
         return _host_failure(repo, error, previous, today)
+    except Exception as error:
+        # A bug, or input nobody foresaw: it must not cost the other mods.
+        return _internal_error(repo, error, fingerprint)
 
 
 def _process_asset(
@@ -110,11 +119,10 @@ def _process_asset(
     repo: RepoRecord,
     release: Release,
     asset: Asset,
+    fingerprint: Fingerprint,
     previous: Previous,
     workdir: Path,
 ) -> _Outcome:
-    fingerprint = Fingerprint(release.tag, asset.name, asset.size, asset.uploaded_at)
-
     mod = previous.mods.get(repo.identity)
     if mod is not None and mod.fingerprint == fingerprint:
         return _reuse(mod, repo, release, asset, previous)
@@ -212,6 +220,17 @@ def _unlisted(
 ) -> _Outcome:
     entry = Unlisted(repo.identity, repo.url, reason, message, fingerprint)
     return _Outcome(unlisted=entry)
+
+
+def _internal_error(
+    repo: RepoRecord, error: Exception, fingerprint: Fingerprint | None
+) -> _Outcome:
+    """Report an unexpected exception against the repository that raised it."""
+    # On one line, and encodable: the text can quote anything from the mod.
+    text = " ".join(str(error).split())
+    text = text.encode("utf-8", "backslashreplace").decode("utf-8")
+    message = f"unexpected {type(error).__name__}: {text[:_MAX_ERROR_CHARS]}"
+    return _unlisted(repo, "internal-error", message, fingerprint)
 
 
 def _host_failure(

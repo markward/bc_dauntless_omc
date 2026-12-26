@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from openmodcatalogue import build as build_module
 from openmodcatalogue.build import build
 from openmodcatalogue.model import Asset, Previous, Release, RepoRecord
 from openmodcatalogue.sources.base import SourceError
@@ -152,13 +153,30 @@ def test_manifest_failures_are_unlisted_with_fingerprint(tmp_path, content, reas
 
 def test_unchanged_asset_is_reused_without_download(tmp_path):
     first = run(tmp_path, one_mod())
-    source = one_mod(downloads=9)
-    source.repos = [repo("pack", stars=11)]
+    live = {
+        "stars": 11,
+        "pushed_at": "2026-03-01T00:00:00Z",
+        "archived": True,
+        "fork": True,
+    }
+    source = one_mod()
+    source.repos = [repo("pack", url="https://host.test/moved", **live)]
+    pack = asset("pack.mod.zip", "u/moved", downloads=9)
+    source.releases["fake:alice/pack"] = Release("v1", "2026-03-02T00:00:00Z", (pack,))
 
     second = run(tmp_path, source, previous=as_previous(first))
 
     assert source.downloaded == []
-    assert second.mods == (replace(first.mods[0], stars=11, downloads=9),)
+    assert second.mods == (
+        replace(
+            first.mods[0],
+            repo_url="https://host.test/moved",
+            download_url="u/moved",
+            published_at="2026-03-02T00:00:00Z",
+            downloads=9,
+            **live,
+        ),
+    )
     assert second.items == first.items
     assert second.unlisted == ()
 
@@ -350,3 +368,80 @@ def test_repository_found_twice_is_processed_once(tmp_path):
 
     assert len(catalogue.mods) == 1
     assert source.downloaded == ["u/pack"]
+
+
+def with_good_neighbour(source):
+    """Add a second, healthy repository after the source's first."""
+    source.repos.append(repo("good"))
+    source.releases["fake:alice/good"] = release("v1", asset("g.mod.zip", "u/good"))
+    source.zips["u/good"] = GOOD_ZIP
+    return source
+
+
+def assert_only_pack_has_an_internal_error(catalogue, text):
+    assert [m.identity for m in catalogue.mods] == ["fake:alice/good"]
+    (entry,) = catalogue.unlisted
+    assert (entry.identity, entry.reason) == ("fake:alice/pack", "internal-error")
+    assert "KeyError" in entry.message and text in entry.message
+    return entry
+
+
+def test_unexpected_error_before_a_fingerprint_affects_one_repository(tmp_path):
+    source = with_good_neighbour(failing(KeyError("surprise")))
+
+    catalogue = run(tmp_path, source)
+
+    entry = assert_only_pack_has_an_internal_error(catalogue, "surprise")
+    assert entry.fingerprint is None
+
+
+@pytest.mark.parametrize("where", ["download", "manifest"])
+def test_unexpected_error_on_an_asset_is_recorded_once(tmp_path, monkeypatch, where):
+    def source():
+        content = KeyError("surprise") if where == "download" else b"surprise"
+        return with_good_neighbour(one_mod(content))
+
+    real = build_module.read_manifest_from_zip
+
+    def reading(path):
+        if path.read_bytes() == b"surprise":
+            raise KeyError("surprise")
+        return real(path)
+
+    monkeypatch.setattr(build_module, "read_manifest_from_zip", reading)
+
+    first = run(tmp_path, source())
+
+    entry = assert_only_pack_has_an_internal_error(first, "surprise")
+    assert entry.fingerprint.asset_name == "pack.mod.zip"
+    assert list((tmp_path / "work").iterdir()) == []
+
+    again = source()
+    second = run(tmp_path, again, previous=as_previous(first))
+
+    assert again.downloaded == []
+    assert second.unlisted == first.unlisted
+
+
+def test_internal_error_does_not_keep_the_previous_entry(tmp_path):
+    previous = as_previous(run(tmp_path, one_mod()))
+
+    catalogue = run(tmp_path, failing(KeyError("surprise")), previous=previous)
+
+    assert (catalogue.mods, catalogue.items) == ((), ())
+
+
+def test_internal_error_message_is_short_and_writable(tmp_path):
+    catalogue = run(tmp_path, failing(ValueError("bad\n\ud800" + "x" * 10_000)))
+
+    (entry,) = catalogue.unlisted
+    assert len(entry.message) <= 300 and "\n" not in entry.message
+    entry.message.encode("utf-8")
+
+
+def test_unexpected_discovery_error_still_fails_the_build(tmp_path):
+    source = one_mod()
+    source.discover_error = KeyError("surprise")
+
+    with pytest.raises(KeyError):
+        run(tmp_path, source)

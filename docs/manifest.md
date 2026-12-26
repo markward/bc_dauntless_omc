@@ -118,6 +118,7 @@ has a `reason` code and a `message` with the detail.
 | `manifest-too-large` | The manifest is over 1 MB uncompressed. | Make it smaller. |
 | `invalid-manifest` | The manifest is not valid UTF-8 JSON, or breaks a field rule. The message says where. | Correct the manifest, zip again and upload. |
 | `fetch-failed` | GitHub could not be reached, or gave an unusable answer, while reading your repository. | Usually nothing: the next build tries again. |
+| `internal-error` | The catalogue hit an unexpected problem reading this release. | Publish a new release, and report it to whoever runs the catalogue. |
 
 For `bad-zip`, `no-manifest`, `manifest-too-large` and `invalid-manifest`, the
 catalogue remembers the file it rejected and normally does not download it
@@ -125,6 +126,9 @@ again (it may once more if your repository could not be reached in between, with
 the same result). To fix the problem, upload a corrected `.mod.zip`: replace the
 file on the release, or publish a new release. Editing the manifest in the
 repository alone changes nothing.
+
+An `internal-error` that happened while reading your mod zip is remembered in
+the same way.
 
 A repository that is not in `unlisted.json` or `index.json` was not found by
 the search: check that it is public and has the right topic, and allow for the
