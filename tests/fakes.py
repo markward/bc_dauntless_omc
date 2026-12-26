@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
 from openmodcatalogue.model import Asset, Release, RepoRecord
@@ -25,7 +26,8 @@ class FakeSource:
     """A code host held in memory.
 
     `releases` is keyed by repository identity and `zips` by asset download
-    URL. A stored exception is raised instead of returned.
+    URL. A stored exception is raised instead of returned; `discover_error`
+    is raised after every repository has been yielded.
     """
 
     def __init__(
@@ -44,10 +46,10 @@ class FakeSource:
         self.discover_error = discover_error
         self.downloaded: list[str] = []
 
-    def discover(self, topic: str) -> list[RepoRecord]:
+    def discover(self, topic: str) -> Iterator[RepoRecord]:
+        yield from self.repos
         if self.discover_error is not None:
             raise self.discover_error
-        return list(self.repos)
 
     def latest_release(self, repo: RepoRecord) -> Release | None:
         release = self.releases[repo.identity]

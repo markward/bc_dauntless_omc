@@ -322,3 +322,31 @@ def test_workdir_is_left_empty(tmp_path, content):
     run(tmp_path, one_mod(content))
 
     assert list((tmp_path / "work").iterdir()) == []
+
+
+def test_discovery_failing_part_way_fails_before_any_download(tmp_path):
+    source = one_mod()
+    source.discover_error = SourceError("page 2 failed")
+
+    with pytest.raises(SourceError, match="page 2 failed"):
+        run(tmp_path, source)
+    assert source.downloaded == []
+
+
+def test_later_source_failing_discovery_stops_earlier_downloads(tmp_path):
+    first = one_mod()
+    second = FakeSource([], {}, {}, SourceError("down"), name="other")
+
+    with pytest.raises(SourceError):
+        run(tmp_path, first, second)
+    assert first.downloaded == []
+
+
+def test_repository_found_twice_is_processed_once(tmp_path):
+    source = one_mod()
+    source.repos = source.repos * 2
+
+    catalogue = run(tmp_path, source)
+
+    assert len(catalogue.mods) == 1
+    assert source.downloaded == ["u/pack"]

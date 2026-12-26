@@ -49,8 +49,7 @@ def build(
     workdir.mkdir(parents=True, exist_ok=True)
     outcomes = [
         _process(source, repo, previous, now.date(), workdir)
-        for source in sources
-        for repo in source.discover(topic)
+        for source, repo in _discover(topic, sources)
     ]
     return Catalogue(
         topic=topic,
@@ -59,6 +58,22 @@ def build(
         items=tuple(item for o in outcomes for item in o.items),
         unlisted=tuple(o.unlisted for o in outcomes if o.unlisted is not None),
     )
+
+
+def _discover(
+    topic: str, sources: Sequence[Source]
+) -> list[tuple[Source, RepoRecord]]:
+    """Every repository once, each with the source that found it first.
+
+    All searching ends before any repository is processed: a failed search
+    then costs no downloads, which the host counts against the mod, and
+    search results have less time to shift between pages.
+    """
+    found: dict[str, tuple[Source, RepoRecord]] = {}
+    for source in sources:
+        for repo in source.discover(topic):
+            found.setdefault(repo.identity, (source, repo))
+    return list(found.values())
 
 
 def _process(
