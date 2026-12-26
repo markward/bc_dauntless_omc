@@ -1,0 +1,17 @@
+{
+  "total_count": 3,
+  "incomplete_results": false,
+  "items": [
+    {
+      "name": "gamma",
+      "owner": {
+        "login": "carol"
+      },
+      "html_url": "https://github.com/carol/gamma",
+      "stargazers_count": 2,
+      "pushed_at": "2026-11-30T12:00:00Z",
+      "archived": true,
+      "fork": false
+    }
+  ]
+}
