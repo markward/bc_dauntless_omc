@@ -80,3 +80,8 @@ Each of these is still to be designed:
    `.mod.zip`.
 3. Codeberg as a second source.
 4. A browsable web page for the catalogue.
+
+## Licence
+
+OpenModCatalogue is licensed under the GNU General Public License, version 3.
+See [LICENSE](LICENSE).
