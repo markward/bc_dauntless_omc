@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated_at": "2026-12-26T20:12:46Z",
+  "generated_at": "2026-12-26T20:19:13Z",
   "items": [
     {
       "attributes": {},
@@ -50,15 +50,15 @@
       "authors": [
         "Example Author"
       ],
-      "comments": null,
+      "comments": 0,
       "depends": [],
       "description": "A placeholder mod for testing a mod catalogue. It contains no real game content.",
-      "discussion_url": null,
+      "discussion_url": "https://github.com/markward/bc_dauntless_omc/discussions/1",
       "download_url": "https://github.com/markward/example-mod/releases/download/v1.1.0/example-mod-1.1.0.mod.zip",
       "downloads": 2,
       "fork": false,
       "game_version": ">=0.1",
-      "had_discussion": false,
+      "had_discussion": true,
       "homepage": null,
       "id": "example-mod",
       "identity": "github:markward/example-mod",
@@ -66,7 +66,16 @@
       "name": "Example Mod",
       "published_at": "2026-12-26T19:07:50Z",
       "pushed_at": "2026-12-26T19:07:50Z",
-      "reactions": null,
+      "reactions": {
+        "+1": 0,
+        "-1": 0,
+        "confused": 0,
+        "eyes": 0,
+        "heart": 0,
+        "hooray": 0,
+        "laugh": 0,
+        "rocket": 0
+      },
       "release_tag": "v1.1.0",
       "repo_url": "https://github.com/markward/example-mod",
       "sha256": "f0adb40496e04ac8d6aa7778ec7e461ec2fe156e03d61882a9abc3e7cb957e69",
