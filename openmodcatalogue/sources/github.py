@@ -153,7 +153,7 @@ class GitHubSource:
             raise SourceError(f"{url}: HTTP {response.status}")
 
     def _search_page(self, url: str) -> tuple[int, list[RepoRecord]]:
-        data = _json(url, self._get(url))
+        data = _json(url, self._get(url, _incomplete))
         repos = [
             RepoRecord(
                 source=self.name,
@@ -169,11 +169,21 @@ class GitHubSource:
         ]
         return _field(url, data, "total_count", int), repos
 
-    def _get(self, url: str) -> Response:
-        return self._retrying(url, lambda: self._transport(url, self._headers))
+    def _get(
+        self, url: str, flaw: Callable[[Response], str | None] | None = None
+    ) -> Response:
+        return self._retrying(url, lambda: self._transport(url, self._headers), flaw)
 
-    def _retrying(self, url: str, attempt: Callable[[], Response]) -> Response:
-        """The first answer that is not a passing failure or a rate limit."""
+    def _retrying(
+        self,
+        url: str,
+        attempt: Callable[[], Response],
+        flaw: Callable[[Response], str | None] | None = None,
+    ) -> Response:
+        """The first answer that is not a passing failure or a rate limit.
+
+        `flaw` names what makes an otherwise good answer a passing failure.
+        """
         failures = 0
         waited_for_limit = False
         while True:
@@ -191,9 +201,12 @@ class GitHubSource:
                     waited_for_limit = True
                     self._sleep(wait)
                     continue
-                if response.status < 500:
-                    return response
-                problem = f"HTTP {response.status}"
+                if response.status >= 500:
+                    problem = f"HTTP {response.status}"
+                else:
+                    problem = flaw(response) if flaw else None
+                    if problem is None:
+                        return response
             failures += 1
             if failures == ATTEMPTS:
                 raise SourceError(f"{url}: {problem}")
@@ -212,6 +225,17 @@ class GitHubSource:
         except (KeyError, ValueError):
             pass
         return None
+
+
+def _incomplete(response: Response) -> str | None:
+    """A search that timed out answers with only some of the results."""
+    try:
+        data = json.loads(response.body)
+    except (ValueError, RecursionError):
+        return None  # not this check's business: _json reports it
+    if isinstance(data, dict) and data.get("incomplete_results"):
+        return "incomplete results"
+    return None
 
 
 def _json(url: str, response: Response) -> object:

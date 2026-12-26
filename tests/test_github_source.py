@@ -146,6 +146,40 @@ def test_discover_over_cap_raises_before_yielding():
         next(iter(source.discover("my-mods")))
 
 
+def incomplete_page():
+    page = json.loads((FIXTURES / "search_page1.json").read_bytes())
+    page["incomplete_results"] = True
+    return body(page)
+
+
+def test_incomplete_search_is_retried_then_succeeds():
+    pages = search_pages()
+    pages[SEARCH + "1"].insert(0, incomplete_page())
+    source, _, sleeps = make(pages)
+
+    assert [r.name for r in source.discover("my-mods")] == ["alpha", "beta", "gamma"]
+    assert sleeps == [1]
+
+
+def test_three_incomplete_searches_raise_source_error():
+    source, transport, sleeps = make({SEARCH + "1": [incomplete_page()] * 3})
+
+    with pytest.raises(SourceError, match="page=1: incomplete results"):
+        next(iter(source.discover("my-mods")))
+    assert len(transport.calls) == 3
+    assert sleeps == [1, 2]
+
+
+def test_incomplete_searches_and_server_errors_share_the_attempts():
+    source, transport, _ = make(
+        {SEARCH + "1": [status(500), incomplete_page(), status(502)]}
+    )
+
+    with pytest.raises(SourceError, match="502"):
+        next(iter(source.discover("my-mods")))
+    assert len(transport.calls) == 3
+
+
 def test_latest_release_maps_assets():
     source, _, _ = make({LATEST: [ok("release_latest.json")]})
 
