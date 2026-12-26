@@ -68,6 +68,7 @@
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
   .plain-item { margin-left: 30px; }
+  .feedback { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .9rem; margin: 10px 0 0; color: var(--muted); }
   .actions { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .download {
     display: inline-block; background: var(--accent); color: var(--accent-text);
@@ -103,6 +104,7 @@
         <option value="name">Sort by name</option>
         <option value="downloads">Most downloaded</option>
         <option value="released">Recently released</option>
+        <option value="liked">Best liked</option>
       </select>
     </div>
     <div class="chips" id="kinds" aria-label="Filter by kind"></div>
@@ -166,6 +168,49 @@ function formatSize(bytes) {
 
 function formatValue(value) {
   return Array.isArray(value) ? value.join(", ") : String(value);
+}
+
+// The reactions, in the order they are shown.
+const REACTIONS = [
+  ["+1", "👍"], ["-1", "👎"], ["laugh", "😄"], ["hooray", "🎉"],
+  ["confused", "😕"], ["heart", "❤️"], ["rocket", "🚀"], ["eyes", "👀"],
+];
+
+function isCount(value) {
+  return Number.isFinite(value) && value >= 0;
+}
+
+// A mod's reaction counts, every key present, or null if it has none.
+function reactionCounts(mod) {
+  const reactions = mod.reactions;
+  if (typeof reactions !== "object" || reactions === null || Array.isArray(reactions)) return null;
+  return Object.fromEntries(
+    REACTIONS.map(([key]) => [key, isCount(reactions[key]) ? reactions[key] : 0]));
+}
+
+// The same score as the "liked" column of index.sqlite.
+function liked(mod) {
+  const n = reactionCounts(mod);
+  return n && n["+1"] + n.heart + n.hooray + n.rocket - n["-1"] - n.confused;
+}
+
+// What a card says about a mod's discussion, or null if it has none to link to.
+function renderFeedback(mod) {
+  if (!safeUrl(mod.discussion_url)) return null;
+  const row = el("div", "feedback");
+  const counts = reactionCounts(mod);
+  for (const [key, emoji] of REACTIONS) {
+    if (!counts || !counts[key]) continue;
+    const reaction = el("span", null, emoji + " " + counts[key].toLocaleString());
+    reaction.title = key;
+    row.append(reaction);
+  }
+  if (isCount(mod.comments)) {
+    row.append(el("span", null,
+      mod.comments.toLocaleString() + (mod.comments === 1 ? " comment" : " comments")));
+  }
+  row.append(link(mod.discussion_url, "Discuss"));
+  return row;
 }
 
 function searchText(mod) {
@@ -236,6 +281,9 @@ function renderMod(mod) {
     card.append(el("div", "meta", "Depends on: " + mod.depends.join(", ")));
   }
 
+  const feedback = renderFeedback(mod);
+  if (feedback) card.append(feedback);
+
   const actions = el("div", "actions");
   const download = link(mod.download_url, "Download", "download");
   actions.append(download);
@@ -252,6 +300,13 @@ function sorted(mods) {
     list.sort((a, b) => (b.downloads ?? -1) - (a.downloads ?? -1) || byName(a, b));
   } else if (state.sort === "released") {
     list.sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)) || byName(a, b));
+  } else if (state.sort === "liked") {
+    // A score can be negative, so no number can stand for "no feedback".
+    list.sort((a, b) => {
+      const x = liked(a), y = liked(b);
+      if (x === null || y === null) return (x === null) - (y === null) || byName(a, b);
+      return y - x || byName(a, b);
+    });
   } else {
     list.sort(byName);
   }

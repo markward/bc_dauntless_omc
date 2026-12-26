@@ -23,6 +23,12 @@ rules rather than by a person.
 6. **Write** `index.json`, `index.sqlite` and `unlisted.json`, plus `index.html`,
    a web page that lists the mods for people.
 
+A copy can also collect player feedback: each listed mod gets a GitHub
+Discussion in the catalogue's repository, and the index and the page show its
+reaction and comment counts. It is turned on by
+[enabling Discussions](docs/running-your-own.md#player-feedback), and never
+affects which mods are listed.
+
 A problem with one repository does not stop the build. A failed search does:
 nothing is published, and the last published files stay in place.
 
@@ -96,11 +102,9 @@ in `sources/base.py`, added to the default list in `__main__.py`.
 
 ## Planned follow-up work
 
-Each of these is still to be designed:
+This is still to be designed:
 
-1. Player feedback through GitHub Discussions: one discussion per mod, with
-   reaction and comment counts carried into the index.
-2. Codeberg as a second source.
+1. Codeberg as a second source.
 
 ## Licence
 

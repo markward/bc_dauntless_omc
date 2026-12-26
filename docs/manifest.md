@@ -39,6 +39,18 @@ Your mod appears after the catalogue's next build, normally within a day. The
 catalogue reads the release GitHub marks as "Latest". If that release breaks a
 rule, the mod is removed from the list, even if an earlier release was fine.
 
+## Feedback on your mod
+
+A catalogue may collect feedback. If it does, your mod gets a discussion in the
+**catalogue's** repository, not yours, normally after a build or a few. Players
+react and comment there with their GitHub accounts; follow the discussion link
+on your mod's entry. You do not need to do anything, and the discussion is
+moderated by whoever runs the catalogue. Reactions have no effect on whether
+your mod is listed.
+
+The discussion is tied to your repository's name: if you rename or move the
+repository, the mod gets a new one.
+
 ## Example manifest
 
 A copy of this file that is checked by the tests is in

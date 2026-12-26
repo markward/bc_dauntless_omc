@@ -59,6 +59,76 @@ because browsers will not let a page on disk load the data files.
 See [the published files](index-format.md) for their contents, and send mod
 authors to [getting your mod listed](manifest.md) together with your topic.
 
+## Player feedback
+
+This is optional. Players can react to a mod and comment on it in a GitHub
+Discussion in your repository, one for each listed mod. The build starts the
+discussions, and copies each one's reaction and comment counts into the index
+and onto the web page.
+
+### Turning it on
+
+1. Open **Settings > General** and, under "Features", tick **Discussions**.
+2. Open the **Discussions** tab, edit the categories, and add one named exactly
+   `Mods`, with the **Announcement** format. A category can only be made by
+   hand.
+3. Run the **Build catalogue** workflow, and read the log of the "Build" step.
+
+The workflow already tells the build to use your repository and gives it
+permission to start discussions. There is no variable or token to add.
+
+In an Announcement category only people with maintain or admin rights can start
+a discussion, while anyone can comment and react, so the category holds the
+mods' discussions and nothing else.
+
+**Check your first build's log.** GitHub does not say whether a workflow's own
+token may start discussions in an Announcement category, and this has not yet
+been tried on a live repository. If the log has a line beginning
+`feedback: could not start a discussion`, or the category stays empty, edit the
+category and give it the **Open-ended discussion** format instead. Anyone can
+then start a thread there, but a thread only counts as a mod's discussion if it
+was started by a bot or by an owner, member or collaborator of the repository.
+
+A line beginning `feedback is off` means Discussions is not turned on, or there
+is no category named `Mods`.
+
+### What to expect
+
+- A build starts at most 20 discussions. With more mods than that, the rest get
+  theirs over the following builds.
+- A discussion is titled with the mod's name and repository. Its body names the
+  mod and links to it, and is never updated.
+- The counts are as of the last build. Comments means comments on the
+  discussion itself, not replies to them.
+- Feedback never affects which mods are listed. If GitHub cannot be asked about
+  the discussions, the build keeps the last build's counts and carries on.
+
+### Moderation
+
+Moderating is your job, with GitHub's own tools: you can hide or delete
+comments and lock a discussion. A closed or locked discussion is still the
+mod's discussion.
+
+Deleting a mod's discussion, or moving it out of `Mods`, is permanent: the
+build does not start another for that mod while it stays listed. To give the
+mod a discussion again, start one in `Mods` yourself, with this as the first
+line of its body, using the mod's `identity` exactly as it appears in
+`index.json`:
+
+```
+<!-- mod: github:someone/my-mod -->
+```
+
+The same line is how a build finds a mod's discussion. If several discussions
+that count have it, the oldest is used.
+
+### Running a build yourself
+
+A local build leaves feedback off unless you pass
+`--feedback-repo <account>/<repository>` (or set `FEEDBACK_REPO`) and set
+`GITHUB_TOKEN`. It then works on the real repository, and can start discussions
+there.
+
 ## The `catalogue-data` branch
 
 The first run creates a branch called `catalogue-data` holding `index.json` and
@@ -68,7 +138,8 @@ a build remembers the last one:
 - unchanged releases are not read again, except possibly once after a build
   where the repository could not be reached (reading a release can add to the
   mod's public download count);
-- a mod whose repository cannot be reached keeps its entry for up to 14 days.
+- a mod whose repository cannot be reached keeps its entry for up to 14 days;
+- a mod whose discussion you deleted is not given another.
 
 It also gives a daily history of the catalogue. Do not add a branch rule that
 stops the workflow pushing to it.

@@ -61,11 +61,30 @@ need not be a web address.
 | `archived` | boolean | The repository is archived. |
 | `fork` | boolean | The repository is a fork. |
 | `stale_since` | string or `null` | See below. |
+| `discussion_url` | string or `null` | The mod's discussion, where players react and comment. |
+| `reactions` | object or `null` | Reaction counts on that discussion. See below. |
+| `comments` | number or `null` | Comments on that discussion, not counting replies to comments. |
+| `had_discussion` | boolean | The mod has had a discussion. |
 
 Only the keys marked "or `null`" can be `null`. `stars` and `downloads` are
 `null` when the host does not provide them, which is not the same as zero.
 `downloads` is read before the catalogue downloads a file, so the build that
 first reads a file does not count its own download; later builds do.
+
+### Feedback
+
+`discussion_url`, `reactions` and `comments` are `null` when the catalogue does
+not collect feedback, when a mod has no discussion yet, and when its discussion
+was deleted. The counts are as of the last build that could read them.
+
+`reactions` has all eight of GitHub's reactions as keys, each with a count:
+`+1`, `-1`, `laugh`, `hooray`, `confused`, `heart`, `rocket` and `eyes`.
+
+`had_discussion` stays `true` after a mod's discussion is deleted. It is how
+the next build knows not to start another.
+
+An index published by an earlier version of the catalogue has none of these
+four keys.
 
 ### `stale_since`
 
@@ -114,13 +133,25 @@ the manifest committed to the repository.
 | Table | Columns |
 | --- | --- |
 | `meta` | `key`, `value`. Rows: `format`, `generated_at`, `topic`. |
-| `mods` | One column per mod key above, with the same name. |
+| `mods` | One column per mod key above, with the same name, and `liked`. |
 | `items` | `mod`, `kind`, `id`, `title`, `attributes`. Indexed on `kind`. |
 | `search` | Full-text (FTS5) table: `identity` (not searched), `name`, `description`, `authors`, `item_titles`. |
 
-In `mods`, `authors` and `depends` are JSON arrays held as text, and `archived`
-and `fork` are `0` or `1`. `items.attributes` is a JSON object held as text.
-Unlisted repositories are not in the database.
+In `mods`, `authors` and `depends` are JSON arrays held as text, `reactions` is
+a JSON object held as text, and `archived`, `fork` and `had_discussion` are `0`
+or `1`. `items.attributes` is a JSON object held as text. Unlisted repositories
+are not in the database.
+
+`liked` is a score to sort by: `+1` + `heart` + `hooray` + `rocket` − `-1` −
+`confused`. It can be negative, and is `null` when `reactions` is.
+
+Mods from the best liked down, those without feedback last:
+
+```sql
+SELECT name, liked, comments, discussion_url
+FROM mods
+ORDER BY liked DESC NULLS LAST, name;
+```
 
 All items of a kind, with where to get them:
 

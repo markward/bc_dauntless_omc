@@ -48,9 +48,10 @@ These four are the agreed list for after the first version, each to be
 designed separately:
 
 1. Player feedback through GitHub Discussions: one discussion per mod, with
-   reaction and comment counts carried into the index.
+   reaction and comment counts carried into the index. **Done**
+   ([design](2026-12-26-discussions-design.md)).
 2. A shared release Action mod authors use to build and publish their
-   `.mod.zip`.
+   `.mod.zip`. **Done** (`actions/release-mod`).
 3. Codeberg as a second source.
 4. A browsable web page for the catalogue.
 

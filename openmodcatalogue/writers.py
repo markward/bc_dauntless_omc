@@ -188,7 +188,8 @@ def _parse_feedback(record: dict) -> dict:
 
 
 def _is_count(value: object) -> bool:
-    return type(value) is int and value >= 0
+    # A bigger number would not fit SQLite once the score adds several up.
+    return type(value) is int and 0 <= value < 2**53
 
 
 def _parse_unlisted(document: dict) -> dict[str, Unlisted]:

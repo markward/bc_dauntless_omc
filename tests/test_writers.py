@@ -367,6 +367,19 @@ def rewrite_alpha(tmp_path, change):
     return load_previous(tmp_path)
 
 
+def test_the_largest_previous_count_loads_and_fits_the_database(tmp_path):
+    largest = 2**53 - 1
+    counts = dict.fromkeys(REACTIONS, largest)
+
+    previous = rewrite_alpha(
+        tmp_path, lambda record: record.update(reactions=counts, comments=largest)
+    )
+    alpha = previous.mods[ALPHA]
+    write_index_sqlite(replace(catalogue(), mods=(alpha,)), tmp_path / "index.sqlite")
+
+    assert (alpha.reactions, alpha.comments) == (counts, largest)
+
+
 def test_previous_index_without_feedback_keys_still_loads(tmp_path, capsys):
     def strip(record):
         for key in ("discussion_url", "reactions", "comments", "had_discussion"):
@@ -396,6 +409,8 @@ def test_previous_index_without_feedback_keys_still_loads(tmp_path, capsys):
         ("reactions", {**reactions(), "+1": -1}),
         ("reactions", {**reactions(), "+1": "3"}),
         ("reactions", {**reactions(), "+1": True}),
+        ("comments", 2**53),
+        ("reactions", {**reactions(), "+1": 2**53}),
     ],
 )
 def test_malformed_previous_feedback_loads_as_none(tmp_path, key, value):

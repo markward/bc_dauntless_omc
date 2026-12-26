@@ -173,10 +173,12 @@ def test_a_returning_mod_finds_its_old_thread():
 
 def test_a_stale_mod_gets_fresh_counts():
     host = FakeFeedbackHost([thread(ALPHA)])
+    stale = replace(had(ALPHA), stale_since="2026-01-31")
 
-    (result,) = apply([had(ALPHA)], host, previous=[had(ALPHA)])
+    (result,) = apply([stale], host, previous=[had(ALPHA)])
 
     assert (result.comments, result.reactions) == (3, reactions(up=2))
+    assert result.stale_since == "2026-01-31"
 
 
 @pytest.mark.parametrize("error", [FeedbackError("second page failed"), RuntimeError("bug")])
@@ -231,6 +233,25 @@ def test_title_and_body_hold_nothing_an_author_wrote_but_the_name_in_the_title()
         "This thread is for feedback on the mod; please report bugs in the "
         "mod's own repository."
     )
+
+
+def test_format_characters_are_removed_from_the_title():
+    host = FakeFeedbackHost()
+
+    apply([mod(ALPHA, name="Safe\u202eeman\u200b\ufeff Pack")], host)
+
+    ((title, _),) = host.create_calls
+    assert title == "Safeeman Pack (alice/alpha)"
+
+
+@pytest.mark.parametrize("name", ["   \n\t ", "\u202e\u200b", "\x00 \x1b"])
+def test_a_name_with_nothing_left_is_replaced_by_the_id(name):
+    host = FakeFeedbackHost()
+
+    apply([mod(ALPHA, name=name)], host)
+
+    ((title, _),) = host.create_calls
+    assert title == "alpha (alice/alpha)"
 
 
 def test_a_long_name_is_cut_so_the_title_fits():

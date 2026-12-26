@@ -153,13 +153,17 @@ def _kept(mod: Mod, previous: Mapping[str, Mod]) -> Mod:
 
 
 def _title(mod: Mod) -> str:
-    # The name is the author's, so it goes on one line without control
-    # characters. It is cut, if need be, to leave room for the repository.
+    # The name is the author's, so it goes on one line without control or
+    # format characters; if that leaves nothing, the id stands in. It is cut,
+    # if need be, to leave room for the repository.
     printable = "".join(
-        c for c in mod.name if c.isspace() or unicodedata.category(c) not in ("Cc", "Cs")
+        c
+        for c in mod.name
+        if c.isspace() or unicodedata.category(c) not in ("Cc", "Cf", "Cs")
     )
     repository = f" ({mod.identity.removeprefix(mod.source + ':')})"
-    name = " ".join(printable.split())[: _MAX_TITLE_CHARS - len(repository)]
+    cleaned = " ".join(printable.split()) or mod.id
+    name = cleaned[: _MAX_TITLE_CHARS - len(repository)]
     return name.rstrip() + repository
 
 
