@@ -1,0 +1,80 @@
+# OpenModCatalogue
+
+OpenModCatalogue builds a catalogue of mods for a game by searching GitHub for
+repositories that carry one agreed topic. Mods stay in their authors' own
+repositories, and a daily GitHub Actions run publishes a static index (JSON and
+SQLite) to GitHub Pages, with no server to look after. It is not tied to any
+game: whoever runs a copy chooses the topic, and inclusion is decided by fixed
+rules rather than by a person.
+
+## How it works
+
+1. **Discover** every repository tagged with the topic, forks included.
+2. **Fetch** the latest release of each one.
+3. **Read** the manifest inside the release's mod zip. A file that has not
+   changed since the last build is not downloaded again.
+4. **Check** each manifest and build the entries.
+5. **Write** `index.json`, `index.sqlite` and `unlisted.json`.
+
+A problem with one repository does not stop the build. A failed search does:
+nothing is published, and the last published files stay in place.
+
+## Listing rules
+
+A repository is listed when all of these hold:
+
+1. It is public and carries the configured topic.
+2. Its latest release (not a draft or pre-release) has exactly one asset whose
+   name ends in `.mod.zip`.
+3. That zip has `mod-manifest.json` at its root.
+4. The manifest is [valid](docs/manifest.md).
+
+A repository with the topic that fails a rule appears in `unlisted.json` with a
+reason, so its author can see what to fix.
+
+If GitHub cannot be reached for one repository, its previous entry stays in the
+index, marked with a `stale_since` date, and is dropped once it has been stale
+for 14 days.
+
+Forks are listed like any other repository, with a `fork` flag so that
+near-duplicates can be told apart.
+
+## Documentation
+
+- [Getting your mod listed](docs/manifest.md), for mod authors
+- [The published files](docs/index-format.md), for programs that read the catalogue
+- [Running your own catalogue](docs/running-your-own.md)
+
+## Running it locally
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+uv run python -m openmodcatalogue build --topic <topic> --out site
+uv run pytest
+```
+
+- Without `--topic`, the `MOD_TOPIC` environment variable is used.
+- Add `--previous site` to reuse the last build, so unchanged releases are not
+  downloaded again. Each download adds to the mod's public download count.
+- Set `GITHUB_TOKEN` for more than a handful of repositories. Without it GitHub
+  allows very few requests an hour, and the repositories past that limit are
+  reported as `fetch-failed`.
+
+## Code layout
+
+Everything specific to a code host is in `openmodcatalogue/sources/`. GitHub is
+the only source so far; another one is a new module implementing the interface
+in `sources/base.py`, added to the default list in `__main__.py`.
+
+## Planned follow-up work
+
+Each of these is still to be designed:
+
+1. Player feedback through GitHub Discussions: one discussion per mod, with
+   reaction and comment counts carried into the index.
+2. A shared release Action that mod authors use to build and publish their
+   `.mod.zip`.
+3. Codeberg as a second source.
+4. A browsable web page for the catalogue.

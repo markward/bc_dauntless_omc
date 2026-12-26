@@ -1,0 +1,111 @@
+"""Command line: python -m openmodcatalogue build."""
+
+import argparse
+import os
+import re
+import shutil
+import sys
+import tempfile
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+from openmodcatalogue.build import build
+from openmodcatalogue.model import Catalogue
+from openmodcatalogue.sources.base import Source, SourceError
+from openmodcatalogue.sources.github import GitHubSource
+from openmodcatalogue.writers import (
+    load_previous,
+    write_index_json,
+    write_index_sqlite,
+    write_unlisted_json,
+)
+
+_TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,49}")
+_NO_TOPIC = (
+    "MOD_TOPIC is not set. In your repository on GitHub, open Settings > "
+    "Secrets and variables > Actions > Variables and add a variable named "
+    "MOD_TOPIC whose value is the topic your mods carry (for example "
+    "my-game-mod). For a local run, pass --topic."
+)
+_WRITERS = (
+    ("index.json", write_index_json),
+    ("index.sqlite", write_index_sqlite),
+    ("unlisted.json", write_unlisted_json),
+)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    sources: Sequence[Source] | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Run the command and return its exit code.
+
+    `sources` and `now` replace the real hosts and clock in tests.
+    """
+    args = _parser().parse_args(argv)
+    topic = args.topic or os.environ.get("MOD_TOPIC")
+    if not topic:
+        print(_NO_TOPIC, file=sys.stderr)
+        return 2
+    if not _TOPIC.fullmatch(topic):
+        print(
+            f"{topic!r} is not a valid topic: use up to 50 lowercase letters, "
+            "digits and hyphens, starting with a letter or digit.",
+            file=sys.stderr,
+        )
+        return 2
+    if sources is None:
+        sources = [GitHubSource(token=os.environ.get("GITHUB_TOKEN") or None)]
+
+    with tempfile.TemporaryDirectory() as temporary:
+        staging = Path(temporary)
+        try:
+            catalogue = build(
+                topic,
+                sources,
+                load_previous(args.previous),
+                now or datetime.now(UTC),
+                staging / "downloads",
+            )
+        except SourceError as error:
+            print(f"build failed: {error}", file=sys.stderr)
+            return 1
+        _publish(catalogue, staging, args.out)
+
+    print(
+        f"{len(catalogue.mods)} mods, {len(catalogue.items)} items, "
+        f"{len(catalogue.unlisted)} unlisted"
+    )
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m openmodcatalogue")
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = commands.add_parser("build", help="build the catalogue")
+    command.add_argument(
+        "--topic", help="the topic mods carry (default: the MOD_TOPIC variable)"
+    )
+    command.add_argument(
+        "--out", type=Path, required=True, help="directory to write the files to"
+    )
+    command.add_argument(
+        "--previous", type=Path, help="directory holding the last build's files"
+    )
+    return parser
+
+
+def _publish(catalogue: Catalogue, staging: Path, out: Path) -> None:
+    """Write every file before moving any, so a failure leaves `out` untouched."""
+    for name, write in _WRITERS:
+        write(catalogue, staging / name)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, _ in _WRITERS:
+        shutil.move(staging / name, out / name)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

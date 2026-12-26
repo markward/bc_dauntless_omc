@@ -1,0 +1,130 @@
+# Getting your mod listed
+
+A catalogue finds mods by itself. There is nothing to submit and nobody to ask.
+
+## Steps
+
+1. Put your mod in a public GitHub repository.
+2. Add the catalogue's **topic** to the repository (on the repository's main
+   page, the gear next to "About"). Whoever runs the catalogue tells you the
+   topic.
+3. Write a `mod-manifest.json` (below).
+4. Zip your mod with `mod-manifest.json` **at the root of the zip, not inside a
+   folder**. Zip the folder's contents, not the folder. Use normal zip
+   compression (deflate), with no password.
+5. Name the file so that it ends in `.mod.zip`, for example
+   `my-mod-1.0.0.mod.zip`. The ending is case-sensitive.
+6. Publish a release and attach that file. The release must not be a draft or a
+   pre-release, and must have exactly one `.mod.zip` file.
+
+Your mod appears after the catalogue's next build, normally within a day. The
+catalogue reads the release GitHub marks as "Latest". If that release breaks a
+rule, the mod is removed from the list, even if an earlier release was fine.
+
+## Example manifest
+
+A copy of this file that is checked by the tests is in
+[`examples/mod-manifest.json`](examples/mod-manifest.json).
+
+```json
+{
+  "format": 1,
+  "id": "example-cruiser-pack",
+  "name": "Example Cruiser Pack",
+  "version": "1.2.0",
+  "description": "Two cruisers and a skirmish scenario.",
+  "authors": ["A. Modder"],
+  "license": "CC-BY-4.0",
+  "game_version": ">=0.9",
+  "depends": ["github:someone/shared-weapons"],
+  "items": [
+    { "kind": "ship", "id": "cruiser-early", "title": "Cruiser (early)",
+      "attributes": { "era": [2245, 2270], "faction": "Alliance", "role": "cruiser" } },
+    { "kind": "ship", "id": "cruiser-refit", "title": "Cruiser (refit)",
+      "attributes": { "era": [2270, 2290], "faction": "Alliance", "role": "cruiser" } },
+    { "kind": "scenario", "id": "border-skirmish", "title": "Border Skirmish" }
+  ]
+}
+```
+
+## Fields
+
+The machine-readable rules are in
+[`schema/mod-manifest.schema.json`](../schema/mod-manifest.schema.json).
+
+A **slug** is lowercase letters `a`-`z` and digits, in groups joined by single
+hyphens: `border-skirmish` is a slug; `Border_Skirmish`, `-skirmish` and
+`border--skirmish` are not.
+
+### Top level
+
+| Field | Required | Type | Rule |
+| --- | --- | --- | --- |
+| `format` | yes | number | Must be `1`. |
+| `id` | yes | string | A slug. |
+| `name` | yes | string | Not empty. |
+| `version` | yes | string | Not empty. Stored as written, never compared. |
+| `items` | yes | array | At least one item (see below). |
+| `description` | no | string | |
+| `authors` | no | array of strings | No empty strings. |
+| `license` | no | string | |
+| `homepage` | no | string | |
+| `game_version` | no | string | Stored as written, never interpreted. |
+| `depends` | no | array of strings | Each is `<source>:<owner>/<repo>`, such as `github:someone/shared-weapons`, with no spaces. |
+
+### Each item
+
+| Field | Required | Type | Rule |
+| --- | --- | --- | --- |
+| `kind` | yes | string | A slug. |
+| `id` | yes | string | A slug. No two items may have the same `kind` and `id`. |
+| `title` | yes | string | Not empty. |
+| `attributes` | no | object | Each value is a string, number, boolean, or an array of those. No `null` and no nested objects. |
+
+No other keys are allowed at the top level or on an item. A misspelt field name
+makes the manifest invalid. Only `attributes` accepts keys of your choosing.
+
+The manifest must be UTF-8 JSON and no larger than 1 MB (1,048,576 bytes)
+uncompressed.
+
+The catalogue identifies your mod by its repository
+(`github:<owner>/<repo>`), not by `id`.
+
+## Kinds and attributes
+
+A mod is a bundle of **items**, each with a `kind` such as `ship` or
+`scenario`. The catalogue accepts any slug as a kind and lets people search by
+it. Which kinds mean something is up to the game, so use the ones your game's
+community has agreed on. A mod's kinds are those of its items; there is no
+separate list.
+
+`attributes` is for details particular to the game, such as `faction` or
+`role` in the example. The catalogue stores them without interpreting them.
+
+## Why is my mod missing?
+
+Look for your repository in the catalogue's `unlisted.json`. It is published
+next to `index.json`, at an address like
+`https://<account>.github.io/<catalogue-repository>/unlisted.json`. Each entry
+has a `reason` code and a `message` with the detail.
+
+| Reason | What it means | How to fix it |
+| --- | --- | --- |
+| `no-release` | The repository has no published release. Drafts and pre-releases do not count. | Publish a full release. |
+| `no-asset` | The latest release has no file ending in `.mod.zip`. | Attach your mod zip to the release. The automatic "Source code" archives do not count. |
+| `multiple-assets` | The latest release has more than one `.mod.zip` file. | Keep only one. |
+| `bad-zip` | The zip cannot be read: it is damaged or password-protected, or the manifest uses an unsupported compression method. | Make the zip again with normal (deflate) compression and upload it. |
+| `no-manifest` | There is no `mod-manifest.json` at the root of the zip. | Zip the folder's contents, not the folder, and check the file name. |
+| `manifest-too-large` | The manifest is over 1 MB uncompressed. | Make it smaller. |
+| `invalid-manifest` | The manifest is not valid UTF-8 JSON, or breaks a field rule. The message says where. | Correct the manifest, zip again and upload. |
+| `fetch-failed` | GitHub could not be reached, or gave an unusable answer, while reading your repository. | Usually nothing: the next build tries again. |
+
+For `bad-zip`, `no-manifest`, `manifest-too-large` and `invalid-manifest`, the
+catalogue remembers the file it rejected and does not download it again. Upload
+a corrected `.mod.zip` (replace the file on the release, or publish a new
+release) for it to be read again. Editing the manifest in the repository alone
+changes nothing.
+
+A repository that is not in `unlisted.json` or `index.json` was not found by
+the search: check that it is public and has the right topic, and allow for the
+daily build.

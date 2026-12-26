@@ -1,0 +1,50 @@
+name: Build catalogue
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: build-catalogue
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # This action publishes no moving major tag, so the version is exact.
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Fetch previous catalogue data
+        run: |
+          if git ls-remote --exit-code --heads origin catalogue-data; then
+            git fetch origin catalogue-data
+            git worktree add -B catalogue-data data FETCH_HEAD
+          else
+            git worktree add --orphan -b catalogue-data data
+          fi
+      - name: Build
+        env:
+          MOD_TOPIC: ${{ vars.MOD_TOPIC }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run python -m openmodcatalogue build --previous data --out site
+      - name: Record catalogue data
+        run: |
+          cp site/index.json site/unlisted.json data/
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.json unlisted.json
+          git commit -m "Catalogue build $(date -u +%Y-%m-%d)"
+          git push origin catalogue-data
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
