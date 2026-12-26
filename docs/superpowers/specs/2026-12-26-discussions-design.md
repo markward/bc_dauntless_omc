@@ -80,12 +80,14 @@ and every mod's feedback fields are `null`:
 If the repository is given but Discussions is off or the category is missing,
 the build prints one line saying so and carries on without feedback.
 
-**Mods** is an ordinary (open) category. Players may start threads of their
-own there; the catalogue ignores them, because of the author rule in step 2
-below. The docs mention an Announcement-type category, where only maintainers
-can start threads, as an option for owners who want the category kept to one
-thread per mod, with the warning that GitHub does not document whether a
-workflow's token may start threads in one, so they must try it.
+**Mods** should be an Announcement-type category (decided by the owner,
+2026-12-26): only people with maintain or admin rights on the repository can
+start a thread there, while anyone can comment and react, so the category
+holds one thread per mod and nothing else. GitHub does not document whether a
+workflow's own token may start threads in such a category, so the live check
+tries it first. If it may not, the fallback is an ordinary (open) category,
+where the author rule in step 2 below is what keeps strangers' threads from
+counting. The code is the same for both; only the docs' advice differs.
 
 A category cannot be created through GitHub's API, so the owner creates it by
 hand in the repository's Discussions settings.
@@ -214,8 +216,8 @@ handling in `sources/github.py` is reused, not copied.
 
 ## Documentation
 
-- `docs/running-your-own.md`: turning feedback on, the category, the
-  Announcement option and its warning, the 20-per-build pace, moderation being the
+- `docs/running-your-own.md`: turning feedback on, the category and its
+  recommended type (as settled by the live check), the 20-per-build pace, moderation being the
   owner's job, and that feedback never affects listing.
 - `docs/index-format.md`: the new keys and columns.
 - `docs/manifest.md`: a short note for authors on where feedback for their mod
