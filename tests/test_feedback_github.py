@@ -368,3 +368,9 @@ def test_a_build_that_cannot_ask_github_keeps_values_and_prints_one_line():
 
     assert mod == previous
     assert len(logged) == 1
+
+
+def test_threads_are_listed_oldest_first_so_paging_is_stable():
+    from openmodcatalogue import feedback_github
+
+    assert "orderBy: {field: CREATED_AT, direction: ASC}" in feedback_github._LIST

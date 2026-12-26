@@ -79,7 +79,8 @@ def main(
             file=sys.stderr,
         )
         return 2
-    token = os.environ.get("GITHUB_TOKEN") or None
+    # Stripped, so a stray line break cannot end up in an error message.
+    token = (os.environ.get("GITHUB_TOKEN") or "").strip() or None
     if sources is None:
         sources = [GitHubSource(token=token)]
     if feedback is None:

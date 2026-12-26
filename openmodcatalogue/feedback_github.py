@@ -44,7 +44,12 @@ query($owner: String!, $name: String!) {
 _LIST = """
 query($owner: String!, $name: String!, $categoryId: ID!, $after: String) {
   repository(owner: $owner, name: $name) {
-    discussions(first: 100, after: $after, categoryId: $categoryId) {
+    # Oldest first: the default order is by last update, where a thread that
+    # is updated between two pages can be missed.
+    discussions(
+      first: 100, after: $after, categoryId: $categoryId,
+      orderBy: {field: CREATED_AT, direction: ASC}
+    ) {
       pageInfo { hasNextPage endCursor }
       nodes {
         url
