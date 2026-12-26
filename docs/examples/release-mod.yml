@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write # to create the release
+concurrency: release-mod # one at a time, so two quick pushes cannot collide
 jobs:
   release:
     runs-on: ubuntu-latest

@@ -35,6 +35,9 @@ runs:
     # A third-party action, so pinned to a commit rather than a tag.
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
+        # Without a version it would take one from the author's uv.toml or
+        # pyproject.toml, and an old uv cannot read the catalogue's lock file.
+        version: "0.11.11"
         # Its cache is keyed on a lock file in the author's repository.
         enable-cache: false
     - id: package

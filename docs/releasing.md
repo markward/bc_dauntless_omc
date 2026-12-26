@@ -22,6 +22,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write # to create the release
+concurrency: release-mod # one at a time, so two quick pushes cannot collide
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -105,13 +106,19 @@ not ending in `.` or `.lock`. `1.2.0`, `2026.12` and `1.0.0-fix+2` are fine;
 - **The run is not on the default branch.** It fails, so that unmerged work is
   not published as your latest release. To check a branch or a pull request, set
   `dry-run: true`.
+- **The files are not the commit the run started from.** The release is tagged
+  at that commit, so the action fails if another branch was checked out
+  (`actions/checkout` with a `ref`), or if an earlier step made a commit. Files
+  a build step writes without committing are fine.
 - **The tag exists on another commit.** If `v<version>` is a tag with no
   published release, and it points somewhere other than the commit being built,
   the run fails. Delete the tag, or change `version`.
 
 ## After a failed run
 
-Run the workflow again. If the tag `v<version>` was already made and points at
+Run the workflow again. Re-run the most recent run, not an old one: re-running
+a failed run from before a later version was published would publish the older
+version, and GitHub would then mark it as the latest. If the tag `v<version>` was already made and points at
 the commit being built, the release is published on it. The action never moves
 or deletes a tag.
 

@@ -20,6 +20,16 @@ if [[ $GITHUB_REF_TYPE != branch || $GITHUB_REF_NAME != "$default_branch" ]]; th
   fail "releases are only published from the default branch ($default_branch), and this run is on $GITHUB_REF_NAME"
 fi
 
+# The release is tagged at the commit the run started from, so the files
+# zipped must be that commit's: not another branch checked out by hand, and not
+# a commit an earlier step made.
+if [[ -n ${GITHUB_WORKSPACE:-} ]]; then
+  head=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD 2>/dev/null || true)
+  if [[ -n $head && $head != "$GITHUB_SHA" ]]; then
+    fail "the files checked out are not the commit this run started from ($GITHUB_SHA), so they cannot be released as it; check out the default branch without a ref, and do not commit before this step"
+  fi
+fi
+
 # Drafts are in this list too, since the token may write to the repository.
 releases=$(gh api --paginate "$repo/releases?per_page=100" \
   --jq '.[] | [.id, .draft, .tag_name] | @tsv')

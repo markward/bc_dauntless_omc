@@ -266,3 +266,41 @@ def test_stops_when_github_cannot_be_asked(publish, responses):
     assert run.code != 0
     assert run.creates == []
     assert run.deletes == []
+
+
+def _checkout(path, *, commit: bool) -> str:
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    path.mkdir()
+    git("init", "-q")
+    if commit:
+        git("commit", "-q", "--allow-empty", "-m", "one")
+        return git("rev-parse", "HEAD")
+    return ""
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_refuses_files_that_are_not_the_commit_the_run_started_from(publish, tmp_path):
+    workspace = tmp_path / "workspace"
+    _checkout(workspace, commit=True)
+
+    run = publish(GITHUB_WORKSPACE=str(workspace))
+
+    assert run.code == 1
+    assert "not the commit" in run.text
+    assert run.creates == [] and run.deletes == []
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_publishes_when_the_files_are_the_commit_the_run_started_from(publish, tmp_path):
+    workspace = tmp_path / "workspace"
+    head = _checkout(workspace, commit=True)
+
+    run = publish(GITHUB_WORKSPACE=str(workspace), GITHUB_SHA=head)
+
+    assert run.code == 0, run.text
+    assert len(run.creates) == 1
