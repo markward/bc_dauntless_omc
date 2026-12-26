@@ -1,4 +1,4 @@
-"""Command line: python -m openmodcatalogue build."""
+"""Command line: python -m openmodcatalogue build | package."""
 
 import argparse
 import os
@@ -11,7 +11,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from openmodcatalogue.build import build
+from openmodcatalogue.manifest import ManifestError
 from openmodcatalogue.model import Catalogue
+from openmodcatalogue.package import PackageError, package
 from openmodcatalogue.sources.base import Source, SourceError
 from openmodcatalogue.sources.github import GitHubSource
 from openmodcatalogue.writers import (
@@ -48,6 +50,8 @@ def main(
     `sources` and `now` replace the real hosts and clock in tests.
     """
     args = _parser().parse_args(argv)
+    if args.command == "package":
+        return _package(args)
     topic = args.topic or os.environ.get("MOD_TOPIC")
     if not topic:
         print(_NO_TOPIC, file=sys.stderr)
@@ -97,7 +101,45 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument(
         "--previous", type=Path, help="directory holding the last build's files"
     )
+    command = commands.add_parser("package", help="check a mod and build its zip")
+    command.add_argument(
+        "--repo", type=Path, default=Path("."), help="the mod's repository"
+    )
+    command.add_argument(
+        "--root", type=Path, help="the mod's folder (default: the repository)"
+    )
+    command.add_argument(
+        "--out", type=Path, required=True, help="directory to write the zip to"
+    )
+    command.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        help="a file or folder to package, relative to the mod's folder; "
+        "may be repeated (default: everything)",
+    )
     return parser
+
+
+def _package(args: argparse.Namespace) -> int:
+    try:
+        packaged = package(args.repo, args.root or args.repo, args.out, args.include)
+    except (PackageError, ManifestError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    for path in packaged.skipped_links:
+        print(f"skipped symbolic link: {_one_line(path)}", file=sys.stderr)
+    manifest = packaged.manifest
+    print(f"asset={packaged.path}")
+    print(f"tag=v{manifest['version']}")
+    # The action reads these lines as key=value pairs, so a name holding a
+    # line break must not be able to add one.
+    print(f"name={_one_line(manifest['name'])} {manifest['version']}")
+    return 0
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 def _publish(catalogue: Catalogue, staging: Path, out: Path) -> None:

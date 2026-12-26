@@ -5,7 +5,7 @@ import pytest
 
 from openmodcatalogue.__main__ import main
 from openmodcatalogue.sources.base import SourceError
-from tests.fakes import FakeSource
+from tests.fakes import EXAMPLE_MANIFEST, FakeSource
 from tests.test_build import one_mod
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
@@ -109,3 +109,60 @@ def test_discovery_failure_exits_1_and_leaves_out_untouched(tmp_path, capsys):
 def test_summary_line(tmp_path, capsys):
     assert run("--topic", "example-mod", "--out", tmp_path) == 0
     assert capsys.readouterr().out == "1 mods, 3 items, 0 unlisted\n"
+
+
+def package_run(tmp_path, *arguments, **changes):
+    repo = tmp_path / "repo"
+    repo.mkdir(exist_ok=True)
+    manifest = {**EXAMPLE_MANIFEST, **changes}
+    (repo / "mod-manifest.json").write_text(json.dumps(manifest), "utf-8")
+    command = ["package", "--repo", repo, "--out", tmp_path / "out", *arguments]
+    return main([str(argument) for argument in command])
+
+
+def test_package_prints_the_asset_tag_and_name(tmp_path, capsys):
+    assert package_run(tmp_path) == 0
+
+    asset = (tmp_path / "out").resolve() / "example-cruiser-pack-1.2.0.mod.zip"
+    assert asset.is_file()
+    captured = capsys.readouterr()
+    assert captured.out == (
+        f"asset={asset}\ntag=v1.2.0\nname=Example Cruiser Pack 1.2.0\n"
+    )
+    assert captured.err == ""
+
+
+def test_package_name_stays_on_one_line(tmp_path, capsys):
+    assert package_run(tmp_path, name="Two\r\nasset=/etc/passwd\u2028x") == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    assert lines[2] == "name=Two asset=/etc/passwd x 1.2.0"
+
+
+def test_package_reports_skipped_links(tmp_path, capsys):
+    (tmp_path / "repo").mkdir()
+    (tmp_path / "repo" / "link").symlink_to(tmp_path)
+
+    assert package_run(tmp_path) == 0
+    assert capsys.readouterr().err == "skipped symbolic link: link\n"
+
+
+def test_package_invalid_manifest_exits_1(tmp_path, capsys):
+    assert package_run(tmp_path, format=2) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("invalid-manifest: ")
+
+
+def test_package_refusal_exits_1(tmp_path, capsys):
+    assert package_run(tmp_path, "--include", "missing") == 1
+    assert "missing" in capsys.readouterr().err
+
+
+def test_build_still_requires_out(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["build", "--topic", "example-mod"])
+    assert exit_info.value.code == 2
+    assert "--out" in capsys.readouterr().err

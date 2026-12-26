@@ -59,6 +59,13 @@ def validate_manifest(data: object) -> dict:
     return data
 
 
+def parse_manifest(raw: bytes) -> dict:
+    """Return the validated manifest that `raw`, a manifest file, holds."""
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise _too_large()
+    return validate_manifest(_parse(raw))
+
+
 def check_manifest_file(raw: bytes) -> None:
     """Raise ManifestError unless `raw` could be a manifest file: JSON holding
     an object, and not too large. Its fields are not checked."""
