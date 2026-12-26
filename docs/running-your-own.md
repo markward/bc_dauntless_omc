@@ -75,7 +75,10 @@ and onto the web page.
 3. Run the **Build catalogue** workflow, and read the log of the "Build" step.
 
 The workflow already tells the build to use your repository and gives it
-permission to start discussions. There is no variable or token to add.
+permission to start discussions. There is no variable or token to add. (A copy
+made before feedback existed needs the current
+`.github/workflows/build-catalogue.yml`, which has the `discussions: write`
+permission and the `FEEDBACK_REPO` setting.)
 
 In an Announcement category only people with maintain or admin rights can start
 a discussion, while anyone can comment and react, so the category holds the
@@ -119,6 +122,10 @@ line of its body, using the mod's `identity` exactly as it appears in
 <!-- mod: github:someone/my-mod -->
 ```
 
+This also applies to a trial run: if you delete the discussions a first build
+made in order to try again, they are not made again. Leave them in place, or
+start replacements by hand as above.
+
 The same line is how a build finds a mod's discussion. If several discussions
 that count have it, the oldest is used.
 
@@ -127,7 +134,10 @@ that count have it, the oldest is used.
 A local build leaves feedback off unless you pass
 `--feedback-repo <account>/<repository>` (or set `FEEDBACK_REPO`) and set
 `GITHUB_TOKEN`. It then works on the real repository, and can start discussions
-there.
+there. Two cautions: give it `--previous` with the published `index.json`, or it
+will not know which discussions were deleted and will start them again; and do
+not run it while the workflow is building, since two builds at once can each
+start a discussion for the same mod.
 
 ## The `catalogue-data` branch
 

@@ -194,6 +194,11 @@ function liked(mod) {
   return n && n["+1"] + n.heart + n.hooray + n.rocket - n["-1"] - n.confused;
 }
 
+const REACTION_NAMES = {
+  "+1": "thumbs up", "-1": "thumbs down", laugh: "laugh", hooray: "hooray",
+  confused: "confused", heart: "heart", rocket: "rocket", eyes: "eyes",
+};
+
 // What a card says about a mod's discussion, or null if it has none to link to.
 function renderFeedback(mod) {
   if (!safeUrl(mod.discussion_url)) return null;
@@ -203,13 +208,16 @@ function renderFeedback(mod) {
     if (!counts || !counts[key]) continue;
     const reaction = el("span", null, emoji + " " + counts[key].toLocaleString());
     reaction.title = key;
+    reaction.setAttribute("aria-label", counts[key].toLocaleString() + " " + REACTION_NAMES[key]);
     row.append(reaction);
   }
   if (isCount(mod.comments)) {
     row.append(el("span", null,
       mod.comments.toLocaleString() + (mod.comments === 1 ? " comment" : " comments")));
   }
-  row.append(link(mod.discussion_url, "Discuss"));
+  const discuss = link(mod.discussion_url, "Discuss");
+  if (typeof mod.name === "string") discuss.setAttribute("aria-label", "Discuss " + mod.name);
+  row.append(discuss);
   return row;
 }
 

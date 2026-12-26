@@ -26,7 +26,7 @@ rules rather than by a person.
 A copy can also collect player feedback: each listed mod gets a GitHub
 Discussion in the catalogue's repository, and the index and the page show its
 reaction and comment counts. It is turned on by
-[enabling Discussions](docs/running-your-own.md#player-feedback), and never
+[enabling Discussions and adding a category](docs/running-your-own.md#player-feedback), and never
 affects which mods are listed.
 
 A problem with one repository does not stop the build. A failed search does:
