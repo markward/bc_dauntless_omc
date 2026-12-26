@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated_at": "2026-12-26T16:32:28Z",
+  "generated_at": "2026-12-26T19:08:51Z",
   "items": [
     {
       "attributes": {},
@@ -45,15 +45,15 @@
   "mods": [
     {
       "archived": false,
-      "asset_name": "example-mod-1.0.0.mod.zip",
-      "asset_uploaded_at": "2026-12-26T13:21:57Z",
+      "asset_name": "example-mod-1.1.0.mod.zip",
+      "asset_uploaded_at": "2026-12-26T19:07:49Z",
       "authors": [
         "Example Author"
       ],
       "depends": [],
       "description": "A placeholder mod for testing a mod catalogue. It contains no real game content.",
-      "download_url": "https://github.com/markward/example-mod/releases/download/v1.0.0/example-mod-1.0.0.mod.zip",
-      "downloads": 6,
+      "download_url": "https://github.com/markward/example-mod/releases/download/v1.1.0/example-mod-1.1.0.mod.zip",
+      "downloads": 0,
       "fork": false,
       "game_version": ">=0.1",
       "homepage": null,
@@ -61,16 +61,16 @@
       "identity": "github:markward/example-mod",
       "license": "CC0-1.0",
       "name": "Example Mod",
-      "published_at": "2026-12-26T13:21:58Z",
-      "pushed_at": "2026-12-26T13:21:57Z",
-      "release_tag": "v1.0.0",
+      "published_at": "2026-12-26T19:07:50Z",
+      "pushed_at": "2026-12-26T19:07:50Z",
+      "release_tag": "v1.1.0",
       "repo_url": "https://github.com/markward/example-mod",
-      "sha256": "be6ded59134082e9aa45a5bb0362ea50498aa03b3bc40676edaac7e392b8bfd3",
-      "size": 868,
+      "sha256": "f0adb40496e04ac8d6aa7778ec7e461ec2fe156e03d61882a9abc3e7cb957e69",
+      "size": 620,
       "source": "github",
       "stale_since": null,
       "stars": 0,
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ],
   "topic": "example-mod"
