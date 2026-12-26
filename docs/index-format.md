@@ -1,6 +1,6 @@
 # The published files
 
-Each build publishes three files side by side, normally at
+Each build publishes three data files side by side, normally at
 `https://<account>.github.io/<repository>/`:
 
 | File | Contents |
@@ -8,6 +8,10 @@ Each build publishes three files side by side, normally at
 | `index.json` | The listed mods and their items. |
 | `index.sqlite` | The same mods and items as a SQLite database. |
 | `unlisted.json` | Repositories with the topic that are not listed, and why. |
+
+It also publishes `index.html`, a web page for people that reads `index.json`
+and `unlisted.json` in the browser. The page is not part of the format: build
+on the data files, not on the page.
 
 This page describes format `1`. The number changes if the layout changes in a
 way that would break readers; new optional fields may appear without a change,

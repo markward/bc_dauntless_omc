@@ -9,7 +9,7 @@ from tests.fakes import FakeSource
 from tests.test_build import one_mod
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
-OUTPUTS = ("index.json", "index.sqlite", "unlisted.json")
+OUTPUTS = ("index.json", "index.sqlite", "unlisted.json", "index.html")
 
 
 @pytest.fixture(autouse=True)
@@ -25,11 +25,21 @@ def published_topic(directory):
     return json.loads((directory / "index.json").read_text("utf-8"))["topic"]
 
 
-def test_build_writes_three_files(tmp_path):
+def test_build_writes_the_data_files_and_the_page(tmp_path):
     out = tmp_path / "out"
 
     assert run("--topic", "example-mod", "--out", out) == 0
     assert sorted(path.name for path in out.iterdir()) == sorted(OUTPUTS)
+
+
+def test_page_never_writes_catalogue_text_as_html(tmp_path):
+    out = tmp_path / "out"
+    run("--topic", "example-mod", "--out", out)
+    page = (out / "index.html").read_text("utf-8")
+
+    assert "index.json" in page and "unlisted.json" in page
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+        assert unsafe not in page
 
 
 def test_topic_from_environment(tmp_path, monkeypatch):

@@ -49,9 +49,15 @@ They are published to your Pages site, normally at:
 - `https://<account>.github.io/<repository>/index.sqlite`
 - `https://<account>.github.io/<repository>/unlisted.json`
 
-There is no web page at the root of the site. See
-[the published files](index-format.md) for their contents, and send mod authors
-to [getting your mod listed](manifest.md) together with your topic.
+The root of the site, `https://<account>.github.io/<repository>/`, is a web page
+that lists the mods, with search, a filter by kind, and a second tab showing
+the repositories that are not listed and why. To see it for a local build,
+serve the output folder (for example `python -m http.server --directory site`)
+and open the address it prints; opening the file directly does not work,
+because browsers will not let a page on disk load the data files.
+
+See [the published files](index-format.md) for their contents, and send mod
+authors to [getting your mod listed](manifest.md) together with your topic.
 
 ## The `catalogue-data` branch
 

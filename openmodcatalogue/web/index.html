@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mod catalogue</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2330; --muted: #5d6878;
+    --line: #dde2ea; --accent: #1f5fbf; --accent-text: #ffffff;
+    --chip: #e9edf3; --warn-bg: #fff3d6; --warn-text: #6b4a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1b2029; --text: #e6e9ef; --muted: #9aa5b5;
+      --line: #2c3442; --accent: #7fb0ff; --accent-text: #0d1520;
+      --chip: #262d3a; --warn-bg: #3b3010; --warn-text: #f1d28a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { margin: 0; font-size: 1.6rem; }
+  h2 { margin: 0; font-size: 1.15rem; }
+  a { color: var(--accent); }
+  .summary { color: var(--muted); margin: 4px 0 20px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .tabs button {
+    font: inherit; color: var(--muted); background: none; border: 0;
+    border-bottom: 3px solid transparent; padding: 8px 14px; cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .controls input, .controls select {
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  .controls input { flex: 1 1 240px; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .chip {
+    font: inherit; font-size: .9rem; color: var(--text); background: var(--chip);
+    border: 1px solid transparent; border-radius: 999px; padding: 4px 12px; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; margin-bottom: 12px;
+  }
+  .card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  .badge {
+    font-size: .78rem; background: var(--chip); border-radius: 6px; padding: 1px 7px;
+    white-space: nowrap;
+  }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .byline, .meta, .count, .empty { color: var(--muted); }
+  .byline { font-size: .92rem; }
+  .description { margin: 8px 0; overflow-wrap: anywhere; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .88rem; margin: 8px 0; }
+  .items { margin: 10px 0 0; padding: 0; list-style: none; }
+  .items > li { margin: 4px 0; }
+  .kind { font-weight: 600; text-transform: capitalize; }
+  details { margin: 2px 0 2px 12px; }
+  summary { cursor: pointer; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 6px 18px; font-size: .9rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .plain-item { margin-left: 30px; }
+  .actions { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .download {
+    display: inline-block; background: var(--accent); color: var(--accent-text);
+    text-decoration: none; border-radius: 8px; padding: 6px 14px; font-weight: 600;
+  }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  code { font-size: .88em; background: var(--chip); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+  .table-wrap { overflow-x: auto; }
+  .empty { padding: 24px 0; }
+  .error { background: var(--warn-bg); color: var(--warn-text); border-radius: 8px; padding: 12px 14px; }
+  footer { margin-top: 32px; color: var(--muted); font-size: .88rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mod catalogue</h1>
+  <p class="summary" id="summary">Loading…</p>
+  <p class="error" id="error" hidden></p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-mods" aria-selected="true" aria-controls="panel-mods">Mods</button>
+    <button role="tab" id="tab-unlisted" aria-selected="false" aria-controls="panel-unlisted">Not listed</button>
+  </div>
+
+  <section id="panel-mods" role="tabpanel" aria-labelledby="tab-mods">
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search mods, items and authors" aria-label="Search">
+      <select id="sort" aria-label="Sort by">
+        <option value="name">Sort by name</option>
+        <option value="downloads">Most downloaded</option>
+        <option value="released">Recently released</option>
+      </select>
+    </div>
+    <div class="chips" id="kinds" aria-label="Filter by kind"></div>
+    <p class="count" id="count"></p>
+    <div id="mods"></div>
+  </section>
+
+  <section id="panel-unlisted" role="tabpanel" aria-labelledby="tab-unlisted" hidden>
+    <p class="count">Repositories that carry the topic but are not in the catalogue, and why.</p>
+    <div id="unlisted"></div>
+  </section>
+
+  <footer>
+    Data files: <a href="index.json">index.json</a>, <a href="index.sqlite">index.sqlite</a>,
+    <a href="unlisted.json">unlisted.json</a>. Mod names and descriptions are written by mod authors.
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+// Every string from the data files is written with textContent, never as
+// HTML: mod authors control those strings.
+
+const state = { mods: [], kind: null, query: "", sort: "name" };
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function safeUrl(value) {
+  return typeof value === "string" && /^https?:\/\//i.test(value) ? value : null;
+}
+
+function link(url, text, className) {
+  const href = safeUrl(url);
+  if (!href) return el("span", className, text);
+  const a = el("a", className, text);
+  a.href = href;
+  a.rel = "noopener noreferrer";
+  return a;
+}
+
+function formatDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function formatSize(bytes) {
+  if (typeof bytes !== "number") return null;
+  const units = ["bytes", "KB", "MB", "GB"];
+  let size = bytes, unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }
+  return (unit === 0 ? size : size.toFixed(1)) + " " + units[unit];
+}
+
+function formatValue(value) {
+  return Array.isArray(value) ? value.join(", ") : String(value);
+}
+
+function searchText(mod) {
+  const parts = [mod.name, mod.id, mod.identity, mod.description, ...(mod.authors || [])];
+  for (const item of mod.items) {
+    parts.push(item.title, item.kind);
+    for (const value of Object.values(item.attributes || {})) parts.push(formatValue(value));
+  }
+  return parts.filter(Boolean).join("\n").toLowerCase();
+}
+
+function renderItem(item) {
+  const attributes = Object.entries(item.attributes || {});
+  if (attributes.length === 0) return el("div", "plain-item", item.title);
+  const details = el("details");
+  details.append(el("summary", null, item.title));
+  const list = el("dl");
+  for (const [key, value] of attributes) {
+    list.append(el("dt", null, key), el("dd", null, formatValue(value)));
+  }
+  details.append(list);
+  return details;
+}
+
+function renderMod(mod) {
+  const card = el("article", "card");
+
+  const head = el("div", "card-head");
+  const title = el("h2");
+  title.append(link(mod.repo_url, mod.name));
+  head.append(title, el("span", "badge", "v" + mod.version));
+  if (mod.stale_since) head.append(el("span", "badge warn", "not checked since " + formatDate(mod.stale_since)));
+  if (mod.archived) head.append(el("span", "badge warn", "archived"));
+  if (mod.fork) head.append(el("span", "badge", "fork"));
+  card.append(head);
+
+  const authors = (mod.authors || []).join(", ");
+  card.append(el("div", "byline", (authors ? "by " + authors + " · " : "") + mod.identity));
+  if (mod.description) card.append(el("p", "description", mod.description));
+
+  const meta = el("div", "meta");
+  const facts = [
+    mod.downloads === null || mod.downloads === undefined ? null : mod.downloads.toLocaleString() + " downloads",
+    mod.stars === null || mod.stars === undefined ? null : mod.stars.toLocaleString() + " stars",
+    mod.published_at ? "released " + formatDate(mod.published_at) : null,
+    formatSize(mod.size),
+    mod.license ? "licence: " + mod.license : null,
+    mod.game_version ? "game version: " + mod.game_version : null,
+  ];
+  for (const fact of facts) if (fact) meta.append(el("span", null, fact));
+  card.append(meta);
+
+  const byKind = new Map();
+  for (const item of mod.items) {
+    if (!byKind.has(item.kind)) byKind.set(item.kind, []);
+    byKind.get(item.kind).push(item);
+  }
+  const groups = el("ul", "items");
+  for (const [kind, items] of byKind) {
+    const group = el("li");
+    group.append(el("span", "kind", kind), el("span", "count", " (" + items.length + ")"));
+    for (const item of items) group.append(renderItem(item));
+    groups.append(group);
+  }
+  card.append(groups);
+
+  if ((mod.depends || []).length) {
+    card.append(el("div", "meta", "Depends on: " + mod.depends.join(", ")));
+  }
+
+  const actions = el("div", "actions");
+  const download = link(mod.download_url, "Download", "download");
+  actions.append(download);
+  if (safeUrl(mod.homepage)) actions.append(link(mod.homepage, "Homepage"));
+  actions.append(link(mod.repo_url, "Repository"));
+  card.append(actions);
+  return card;
+}
+
+function sorted(mods) {
+  const byName = (a, b) => a.name.localeCompare(b.name) || a.identity.localeCompare(b.identity);
+  const list = mods.slice();
+  if (state.sort === "downloads") {
+    list.sort((a, b) => (b.downloads ?? -1) - (a.downloads ?? -1) || byName(a, b));
+  } else if (state.sort === "released") {
+    list.sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)) || byName(a, b));
+  } else {
+    list.sort(byName);
+  }
+  return list;
+}
+
+function renderMods() {
+  const query = state.query.trim().toLowerCase();
+  const shown = sorted(state.mods.filter((mod) =>
+    (!state.kind || mod.items.some((item) => item.kind === state.kind)) &&
+    (!query || mod.text.includes(query))
+  ));
+  const container = document.getElementById("mods");
+  container.replaceChildren(...shown.map(renderMod));
+  if (shown.length === 0) {
+    container.append(el("p", "empty", state.mods.length === 0
+      ? "No mods are listed yet."
+      : "No mods match."));
+  }
+  document.getElementById("count").textContent =
+    shown.length === state.mods.length ? "" : "Showing " + shown.length + " of " + state.mods.length;
+}
+
+function renderKinds(kinds) {
+  const container = document.getElementById("kinds");
+  const chip = (label, kind) => {
+    const button = el("button", "chip", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(state.kind === kind));
+    button.addEventListener("click", () => {
+      state.kind = kind;
+      renderKinds(kinds);
+      renderMods();
+    });
+    return button;
+  };
+  const entries = Object.entries(kinds).sort((a, b) => a[0].localeCompare(b[0]));
+  container.replaceChildren(
+    chip("All", null),
+    ...entries.map(([kind, count]) => chip(kind + " (" + count + ")", kind))
+  );
+  container.hidden = entries.length === 0;
+}
+
+function renderUnlisted(unlisted) {
+  const container = document.getElementById("unlisted");
+  document.getElementById("tab-unlisted").textContent = "Not listed (" + unlisted.length + ")";
+  if (unlisted.length === 0) {
+    container.replaceChildren(el("p", "empty", "Every repository with the topic is listed."));
+    return;
+  }
+  const table = el("table");
+  const head = el("tr");
+  head.append(el("th", null, "Repository"), el("th", null, "Reason"), el("th", null, "Details"));
+  table.append(head);
+  for (const entry of unlisted) {
+    const row = el("tr");
+    const repo = el("td");
+    repo.append(link(entry.repo_url, entry.identity));
+    const reason = el("td");
+    reason.append(el("code", null, entry.reason));
+    row.append(repo, reason, el("td", null, entry.message));
+    table.append(row);
+  }
+  const wrap = el("div", "table-wrap");
+  wrap.append(table);
+  container.replaceChildren(wrap);
+}
+
+function showTab(name) {
+  for (const tab of ["mods", "unlisted"]) {
+    document.getElementById("tab-" + tab).setAttribute("aria-selected", String(tab === name));
+    document.getElementById("panel-" + tab).hidden = tab !== name;
+  }
+}
+
+async function load(name) {
+  const response = await fetch(name, { cache: "no-cache" });
+  if (!response.ok) throw new Error(name + " could not be loaded (HTTP " + response.status + ")");
+  return response.json();
+}
+
+async function start() {
+  document.getElementById("tab-mods").addEventListener("click", () => showTab("mods"));
+  document.getElementById("tab-unlisted").addEventListener("click", () => showTab("unlisted"));
+  document.getElementById("search").addEventListener("input", (event) => {
+    state.query = event.target.value;
+    renderMods();
+  });
+  document.getElementById("sort").addEventListener("change", (event) => {
+    state.sort = event.target.value;
+    renderMods();
+  });
+
+  try {
+    const index = await load("index.json");
+    const itemsByMod = new Map();
+    for (const item of index.items) {
+      if (!itemsByMod.has(item.mod)) itemsByMod.set(item.mod, []);
+      itemsByMod.get(item.mod).push(item);
+    }
+    state.mods = index.mods.map((mod) => {
+      const full = { ...mod, items: itemsByMod.get(mod.identity) || [] };
+      full.text = searchText(full);
+      return full;
+    });
+    document.title = "Mod catalogue: " + index.topic;
+    document.getElementById("summary").textContent =
+      "Topic " + index.topic + " · " + index.mods.length + " mods · " + index.items.length +
+      " items · updated " + new Date(index.generated_at).toLocaleString();
+    renderKinds(index.kinds);
+    renderMods();
+  } catch (error) {
+    document.getElementById("summary").textContent = "";
+    const box = document.getElementById("error");
+    box.textContent = "The catalogue could not be loaded: " + error.message;
+    box.hidden = false;
+    return;
+  }
+
+  try {
+    renderUnlisted((await load("unlisted.json")).unlisted);
+  } catch (error) {
+    document.getElementById("unlisted").replaceChildren(
+      el("p", "error", "The list could not be loaded: " + error.message));
+  }
+}
+
+start();
+</script>
+</body>
+</html>

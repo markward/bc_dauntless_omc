@@ -33,6 +33,8 @@ _WRITERS = (
     ("index.sqlite", write_index_sqlite),
     ("unlisted.json", write_unlisted_json),
 )
+_PAGE = "index.html"
+_PAGE_SOURCE = Path(__file__).parent / "web" / _PAGE
 
 
 def main(
@@ -102,8 +104,9 @@ def _publish(catalogue: Catalogue, staging: Path, out: Path) -> None:
     """Write every file before moving any, so a failure leaves `out` untouched."""
     for name, write in _WRITERS:
         write(catalogue, staging / name)
+    shutil.copyfile(_PAGE_SOURCE, staging / _PAGE)
     out.mkdir(parents=True, exist_ok=True)
-    for name, _ in _WRITERS:
+    for name in (*(name for name, _ in _WRITERS), _PAGE):
         shutil.move(staging / name, out / name)
 
 

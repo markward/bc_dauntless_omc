@@ -15,7 +15,8 @@ rules rather than by a person.
    changed since the last build is not downloaded again (except that it may be
    once more after a build where its repository could not be reached).
 4. **Check** each manifest and build the entries.
-5. **Write** `index.json`, `index.sqlite` and `unlisted.json`.
+5. **Write** `index.json`, `index.sqlite` and `unlisted.json`, plus `index.html`,
+   a web page that lists the mods for people.
 
 A problem with one repository does not stop the build. A failed search does:
 nothing is published, and the last published files stay in place.
@@ -79,7 +80,6 @@ Each of these is still to be designed:
 2. A shared release Action that mod authors use to build and publish their
    `.mod.zip`.
 3. Codeberg as a second source.
-4. A browsable web page for the catalogue.
 
 ## Licence
 
