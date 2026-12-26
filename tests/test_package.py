@@ -303,3 +303,33 @@ def test_files_dated_before_1980_are_packaged(repo, out):
     os.utime(repo / "README.md", (0, 0))
 
     assert "README.md" in entries(package(repo, repo, out).path)
+
+
+def test_a_linked_repository_manifest_is_refused(repo, out):
+    make_mod(repo / "dist")
+    os.symlink("dist/mod-manifest.json", repo / "mod-manifest.json")
+
+    with pytest.raises(PackageError, match="symbolic link"):
+        package(repo, repo / "dist", out)
+
+
+def make_link_loop(folder):
+    os.symlink("b", folder / "a")
+    os.symlink("a", folder / "b")
+
+
+def test_root_that_is_a_link_loop_is_refused(repo, out):
+    make_mod(repo)
+    make_link_loop(repo)
+
+    with pytest.raises(PackageError):
+        package(repo, repo / "a", out)
+
+
+def test_include_that_is_a_link_loop_is_refused(repo, out):
+    make_mod(repo)
+    make_link_loop(repo)
+
+    with pytest.raises(PackageError):
+        package(repo, repo, out, ["a"])
+    assert not list(out.glob("*"))

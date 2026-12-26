@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import unicodedata
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -125,7 +126,9 @@ def _package(args: argparse.Namespace) -> int:
     try:
         packaged = package(args.repo, args.root or args.repo, args.out, args.include)
     except (PackageError, ManifestError) as error:
-        print(error, file=sys.stderr)
+        # The message quotes the author's files; a line break in it could
+        # start a workflow command in the log.
+        print(_one_line(str(error)), file=sys.stderr)
         return 1
     for path in packaged.skipped_links:
         print(f"skipped symbolic link: {_one_line(path)}", file=sys.stderr)
@@ -134,12 +137,17 @@ def _package(args: argparse.Namespace) -> int:
     print(f"tag=v{manifest['version']}")
     # The action reads these lines as key=value pairs, so a name holding a
     # line break must not be able to add one.
-    print(f"name={_one_line(manifest['name'])} {manifest['version']}")
+    print(f"name={_printable(manifest['name'])} {manifest['version']}")
     return 0
 
 
 def _one_line(text: str) -> str:
     return " ".join(text.split())
+
+
+def _printable(text: str) -> str:
+    """`text` on one line, without control characters such as NUL."""
+    return "".join(c for c in _one_line(text) if unicodedata.category(c) != "Cc")
 
 
 def _publish(catalogue: Catalogue, staging: Path, out: Path) -> None:

@@ -140,6 +140,23 @@ def test_package_name_stays_on_one_line(tmp_path, capsys):
     assert lines[2] == "name=Two asset=/etc/passwd x 1.2.0"
 
 
+def test_package_name_has_no_control_characters(tmp_path, capsys):
+    assert package_run(tmp_path, name="a\u0000b\u001b\u009fc \t d") == 0
+
+    assert capsys.readouterr().out.splitlines()[2] == "name=abc d 1.2.0"
+
+
+def test_package_error_cannot_start_a_workflow_command(tmp_path, capsys):
+    item = {**EXAMPLE_MANIFEST["items"][0], "attributes": {"k\n::stop-commands::zz\n": {}}}
+
+    assert package_run(tmp_path, items=[item]) == 1
+
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert "::stop-commands::zz" in lines[0]
+    assert not lines[0].startswith("::")
+
+
 def test_package_reports_skipped_links(tmp_path, capsys):
     (tmp_path / "repo").mkdir()
     (tmp_path / "repo" / "link").symlink_to(tmp_path)

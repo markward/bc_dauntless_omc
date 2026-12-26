@@ -46,7 +46,8 @@ def package(
     """
     try:
         return _package(repo, root, out, include)
-    except (OSError, ValueError) as error:
+    # Python 3.12's resolve() raises RuntimeError for a symbolic link loop.
+    except (OSError, RuntimeError, ValueError) as error:
         raise PackageError(f"cannot package the mod: {error}") from error
 
 
@@ -110,7 +111,10 @@ def _check_repository_manifest(repo: Path) -> None:
         "the catalogue only lists a repository that has a "
         f"{MANIFEST_NAME} holding a JSON object at its top level"
     )
-    if not path.resolve().is_relative_to(repo) or not path.is_file():
+    # The catalogue reads this file from the repository as stored.
+    if path.is_symlink():
+        raise PackageError(f"{need}, and a symbolic link there is not a manifest")
+    if not path.is_file():
         raise PackageError(f"{need}, and this one has none")
     try:
         check_manifest_file(_read_bounded(path))
