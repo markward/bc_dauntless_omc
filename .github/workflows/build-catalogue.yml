@@ -13,6 +13,7 @@ jobs:
     permissions:
       contents: write # to push the catalogue-data branch
       pages: read # for configure-pages to look up the site
+      discussions: write # to start each mod's discussion
     steps:
       - uses: actions/checkout@v7
       # A third-party action, so pinned to a commit rather than a tag.
@@ -34,6 +35,7 @@ jobs:
         env:
           MOD_TOPIC: ${{ vars.MOD_TOPIC }}
           GITHUB_TOKEN: ${{ github.token }}
+          FEEDBACK_REPO: ${{ github.repository }}
         run: uv run --locked --no-dev python -m openmodcatalogue build --previous data --out site
       - name: Record catalogue data
         run: |

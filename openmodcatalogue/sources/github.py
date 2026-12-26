@@ -37,8 +37,10 @@ Transport = Callable[[str, Mapping[str, str]], Response]
 Downloader = Callable[[str, Mapping[str, str], Path], None]
 
 
-def _request(url: str, headers: Mapping[str, str]) -> Request:
-    request = Request(url)
+def _request(
+    url: str, headers: Mapping[str, str], data: bytes | None = None
+) -> Request:
+    request = Request(url, data)  # a POST if there is data
     for key, value in headers.items():
         # The token is for this host only, not wherever it redirects to.
         if key == "Authorization":
@@ -83,7 +85,82 @@ def _urllib_download(url: str, headers: Mapping[str, str], dest: Path) -> None:
             _copy(response, file)
 
 
-class GitHubSource:
+class Retrying:
+    """Tries a request again after a passing failure or a rate limit."""
+
+    def __init__(
+        self,
+        sleep: Callable[[float], None] = time.sleep,
+        now: Callable[[], float] = time.time,
+    ):
+        self._sleep = sleep
+        self._now = now
+        self._rate_limit_waited = 0.0
+
+    def _total_wait_limit(self) -> float:
+        return MAX_TOTAL_RATE_LIMIT_WAIT
+
+    def _retrying(
+        self,
+        url: str,
+        attempt: Callable[[], Response],
+        flaw: Callable[[Response], str | None] | None = None,
+    ) -> Response:
+        """The first answer that is not a passing failure or a rate limit.
+
+        `flaw` names what makes an otherwise good answer a passing failure.
+        """
+        failures = 0
+        waited_for_limit = False
+        while True:
+            try:
+                response = attempt()
+            except (OSError, HTTPException, ValueError) as error:
+                problem = str(error) or type(error).__name__
+            else:
+                wait = self._rate_limit_wait(response)
+                if wait is not None:
+                    # The total matters as much as each wait: a build that
+                    # sleeps through its time limit publishes nothing.
+                    if (
+                        waited_for_limit
+                        or wait > MAX_RATE_LIMIT_WAIT
+                        or self._rate_limit_waited + wait > self._total_wait_limit()
+                    ):
+                        raise SourceError(
+                            f"{url}: HTTP {response.status}, rate limited"
+                        )
+                    waited_for_limit = True
+                    self._rate_limit_waited += wait
+                    self._sleep(wait)
+                    continue
+                if response.status >= 500:
+                    problem = f"HTTP {response.status}"
+                else:
+                    problem = flaw(response) if flaw else None
+                    if problem is None:
+                        return response
+            failures += 1
+            if failures == ATTEMPTS:
+                raise SourceError(f"{url}: {problem}")
+            self._sleep(failures)  # 1 second, then 2
+
+    def _rate_limit_wait(self, response: Response) -> float | None:
+        """Seconds the host says to wait, or None if it did not say."""
+        if response.status not in (403, 429):
+            return None
+        headers = {key.lower(): value for key, value in response.headers.items()}
+        try:
+            if "retry-after" in headers:
+                return max(int(headers["retry-after"]), 0)
+            if headers.get("x-ratelimit-remaining") == "0":
+                return max(int(headers["x-ratelimit-reset"]) - self._now(), 1)
+        except (KeyError, ValueError):
+            pass
+        return None
+
+
+class GitHubSource(Retrying):
     """Repositories on github.com, through its REST API."""
 
     name = "github"
@@ -107,9 +184,7 @@ class GitHubSource:
         self._transport = transport or _urllib_transport
         self._downloader = downloader or _urllib_download
         self._range_transport = range_transport or _urllib_range_transport
-        self._sleep = sleep
-        self._now = now
-        self._rate_limit_waited = 0.0
+        super().__init__(sleep, now)
 
     def discover(self, topic: str) -> Iterator[RepoRecord]:
         query = f"topic:{quote(topic, safe='')}+fork:true+is:public"
@@ -238,65 +313,6 @@ class GitHubSource:
         self, url: str, flaw: Callable[[Response], str | None] | None = None
     ) -> Response:
         return self._retrying(url, lambda: self._transport(url, self._headers), flaw)
-
-    def _retrying(
-        self,
-        url: str,
-        attempt: Callable[[], Response],
-        flaw: Callable[[Response], str | None] | None = None,
-    ) -> Response:
-        """The first answer that is not a passing failure or a rate limit.
-
-        `flaw` names what makes an otherwise good answer a passing failure.
-        """
-        failures = 0
-        waited_for_limit = False
-        while True:
-            try:
-                response = attempt()
-            except (OSError, HTTPException, ValueError) as error:
-                problem = str(error) or type(error).__name__
-            else:
-                wait = self._rate_limit_wait(response)
-                if wait is not None:
-                    # The total matters as much as each wait: a build that
-                    # sleeps through its time limit publishes nothing.
-                    if (
-                        waited_for_limit
-                        or wait > MAX_RATE_LIMIT_WAIT
-                        or self._rate_limit_waited + wait > MAX_TOTAL_RATE_LIMIT_WAIT
-                    ):
-                        raise SourceError(
-                            f"{url}: HTTP {response.status}, rate limited"
-                        )
-                    waited_for_limit = True
-                    self._rate_limit_waited += wait
-                    self._sleep(wait)
-                    continue
-                if response.status >= 500:
-                    problem = f"HTTP {response.status}"
-                else:
-                    problem = flaw(response) if flaw else None
-                    if problem is None:
-                        return response
-            failures += 1
-            if failures == ATTEMPTS:
-                raise SourceError(f"{url}: {problem}")
-            self._sleep(failures)  # 1 second, then 2
-
-    def _rate_limit_wait(self, response: Response) -> float | None:
-        """Seconds the host says to wait, or None if it did not say."""
-        if response.status not in (403, 429):
-            return None
-        headers = {key.lower(): value for key, value in response.headers.items()}
-        try:
-            if "retry-after" in headers:
-                return max(int(headers["retry-after"]), 0)
-            if headers.get("x-ratelimit-remaining") == "0":
-                return max(int(headers["x-ratelimit-reset"]) - self._now(), 1)
-        except (KeyError, ValueError):
-            pass
-        return None
 
 
 def _sha256(digest: str | None) -> str | None:

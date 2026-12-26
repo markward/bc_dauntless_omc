@@ -3,9 +3,10 @@ from datetime import UTC, datetime
 
 import pytest
 
+from openmodcatalogue import __main__ as cli
 from openmodcatalogue.__main__ import main
 from openmodcatalogue.sources.base import SourceError
-from tests.fakes import EXAMPLE_MANIFEST, FakeSource
+from tests.fakes import EXAMPLE_MANIFEST, FakeFeedbackHost, FakeSource
 from tests.test_build import one_mod
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
@@ -15,10 +16,16 @@ OUTPUTS = ("index.json", "index.sqlite", "unlisted.json", "index.html")
 @pytest.fixture(autouse=True)
 def no_topic_in_environment(monkeypatch):
     monkeypatch.delenv("MOD_TOPIC", raising=False)
+    monkeypatch.delenv("FEEDBACK_REPO", raising=False)
 
 
-def run(*arguments, source=None):
-    return main(["build", *map(str, arguments)], sources=[source or one_mod()], now=NOW)
+def run(*arguments, source=None, feedback=None):
+    return main(
+        ["build", *map(str, arguments)],
+        sources=[source or one_mod()],
+        now=NOW,
+        feedback=feedback,
+    )
 
 
 def published_topic(directory):
@@ -109,6 +116,68 @@ def test_discovery_failure_exits_1_and_leaves_out_untouched(tmp_path, capsys):
 def test_summary_line(tmp_path, capsys):
     assert run("--topic", "example-mod", "--out", tmp_path) == 0
     assert capsys.readouterr().out == "1 mods, 3 items, 0 unlisted\n"
+
+
+@pytest.fixture
+def hosts_asked(monkeypatch):
+    """The (repository, token) pairs a feedback host was asked for."""
+    asked = []
+
+    def open_feedback(repository, token, log):
+        asked.append((repository, token))
+
+    monkeypatch.setattr(cli, "open_feedback", open_feedback)
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    return asked
+
+
+@pytest.mark.parametrize("variable", [None, ""])
+def test_no_feedback_repository_means_no_host(
+    tmp_path, monkeypatch, hosts_asked, variable
+):
+    if variable is not None:
+        monkeypatch.setenv("FEEDBACK_REPO", variable)
+
+    assert run("--topic", "example-mod", "--out", tmp_path) == 0
+    assert hosts_asked == [(None, "tok")]
+
+
+def test_feedback_repository_from_flag_or_environment(
+    tmp_path, monkeypatch, hosts_asked
+):
+    monkeypatch.setenv("FEEDBACK_REPO", "env/repo")
+    run("--topic", "example-mod", "--out", tmp_path)
+    run("--topic", "example-mod", "--out", tmp_path, "--feedback-repo", "a-b/c.d_e")
+
+    assert hosts_asked == [("env/repo", "tok"), ("a-b/c.d_e", "tok")]
+
+
+@pytest.mark.parametrize(
+    "value", ["", "name", "a/b/c", "a/", "/b", "a b/c", "a/..", "a/b\n"]
+)
+def test_bad_feedback_repository_exits_2(tmp_path, capsys, hosts_asked, value):
+    out = tmp_path / "out"
+
+    assert run("--topic", "example-mod", "--out", out, f"--feedback-repo={value}") == 2
+    assert repr(value) in capsys.readouterr().err
+    assert hosts_asked == []
+    assert not out.exists()
+
+
+def test_feedback_without_a_token_builds_and_says_so(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+    assert run("--topic", "example-mod", "--out", tmp_path, "--feedback-repo=a/b") == 0
+    assert "feedback needs a token" in capsys.readouterr().err
+
+
+def test_feedback_host_reaches_the_build(tmp_path):
+    host = FakeFeedbackHost()
+
+    assert run("--topic", "example-mod", "--out", tmp_path, feedback=host) == 0
+
+    (mod,) = json.loads((tmp_path / "index.json").read_text("utf-8"))["mods"]
+    assert mod["discussion_url"]
 
 
 def package_run(tmp_path, *arguments, **changes):

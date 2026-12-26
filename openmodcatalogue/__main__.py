@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from openmodcatalogue.build import build
+from openmodcatalogue.feedback import FeedbackHost
+from openmodcatalogue.feedback_github import open_feedback
 from openmodcatalogue.manifest import ManifestError
 from openmodcatalogue.model import Catalogue
 from openmodcatalogue.package import PackageError, package
@@ -31,6 +33,8 @@ _NO_TOPIC = (
     "MOD_TOPIC whose value is the topic your mods carry (for example "
     "my-game-mod). For a local run, pass --topic."
 )
+# The name may not be "." or "..".
+_REPOSITORY = re.compile(r"[A-Za-z0-9_-]+/(?!\.\.?$)[A-Za-z0-9._-]+")
 _WRITERS = (
     ("index.json", write_index_json),
     ("index.sqlite", write_index_sqlite),
@@ -45,10 +49,11 @@ def main(
     *,
     sources: Sequence[Source] | None = None,
     now: datetime | None = None,
+    feedback: FeedbackHost | None = None,
 ) -> int:
     """Run the command and return its exit code.
 
-    `sources` and `now` replace the real hosts and clock in tests.
+    `sources`, `now` and `feedback` replace the real hosts and clock in tests.
     """
     args = _parser().parse_args(argv)
     if args.command == "package":
@@ -64,8 +69,21 @@ def main(
             file=sys.stderr,
         )
         return 2
+    repository = args.feedback_repo
+    if repository is None:
+        repository = os.environ.get("FEEDBACK_REPO") or None
+    if repository is not None and not _REPOSITORY.fullmatch(repository):
+        print(
+            f"{repository!r} is not a repository for feedback: write it as "
+            "owner/repo.",
+            file=sys.stderr,
+        )
+        return 2
+    token = os.environ.get("GITHUB_TOKEN") or None
     if sources is None:
-        sources = [GitHubSource(token=os.environ.get("GITHUB_TOKEN") or None)]
+        sources = [GitHubSource(token=token)]
+    if feedback is None:
+        feedback = open_feedback(repository, token, _log)
 
     with tempfile.TemporaryDirectory() as temporary:
         staging = Path(temporary)
@@ -76,6 +94,8 @@ def main(
                 load_previous(args.previous),
                 now or datetime.now(UTC),
                 staging / "downloads",
+                feedback=feedback,
+                log=_log,
             )
         except SourceError as error:
             print(f"build failed: {error}", file=sys.stderr)
@@ -87,6 +107,10 @@ def main(
         f"{len(catalogue.unlisted)} unlisted"
     )
     return 0
+
+
+def _log(message: str) -> None:
+    print(message, file=sys.stderr)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -101,6 +125,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.add_argument(
         "--previous", type=Path, help="directory holding the last build's files"
+    )
+    command.add_argument(
+        "--feedback-repo",
+        metavar="OWNER/REPO",
+        help="the repository holding each mod's discussion (default: the "
+        "FEEDBACK_REPO variable; without either there is no feedback)",
     )
     command = commands.add_parser("package", help="check a mod and build its zip")
     command.add_argument(
