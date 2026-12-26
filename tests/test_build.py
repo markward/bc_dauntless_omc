@@ -690,3 +690,24 @@ def test_host_failure_in_the_fallback_download(tmp_path):
     (entry,) = run(tmp_path, source).unlisted
 
     assert entry.reason == "fetch-failed"
+
+
+def test_file_too_large_to_fetch_whole_is_unlisted_and_remembered(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_module, "MAX_DOWNLOAD_BYTES", 1000)
+    source = ranged_mod(ranges=False)
+
+    catalogue = run(tmp_path, source)
+
+    (entry,) = catalogue.unlisted
+    assert entry.reason == "asset-too-large"
+    assert entry.fingerprint is not None
+    assert source.downloaded == []
+
+
+def test_large_file_is_still_listed_when_it_can_be_read_in_part(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_module, "MAX_DOWNLOAD_BYTES", 1000)
+    source = ranged_mod()
+
+    catalogue = run(tmp_path, source)
+
+    assert len(catalogue.mods) == 1 and source.downloaded == []

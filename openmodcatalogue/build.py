@@ -29,6 +29,7 @@ from openmodcatalogue.sources.base import Source, SourceError
 
 ASSET_SUFFIX = ".mod.zip"
 STALE_DAYS = 14  # how long a mod stays listed while its host keeps failing
+MAX_DOWNLOAD_BYTES = 1024**3  # the largest file fetched whole to read its manifest
 _MAX_ERROR_CHARS = 200  # of an unexpected exception's text
 
 
@@ -193,6 +194,12 @@ def _read_asset(source: Source, asset: Asset, workdir: Path) -> tuple[dict, str]
         except RangeUnavailable:
             pass
 
+    if asset.size > MAX_DOWNLOAD_BYTES:
+        raise ManifestError(
+            "asset-too-large",
+            f"{asset.name} is over {MAX_DOWNLOAD_BYTES} bytes and could not be "
+            "read in part, so its manifest was not read",
+        )
     # A fixed name: the asset's own name comes from the host.
     path = workdir / f"download{ASSET_SUFFIX}"
     try:

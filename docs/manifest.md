@@ -66,25 +66,25 @@ hyphens: `border-skirmish` is a slug; `Border_Skirmish`, `-skirmish` and
 | Field | Required | Type | Rule |
 | --- | --- | --- | --- |
 | `format` | yes | number | Must be `1`. |
-| `id` | yes | string | A slug. |
-| `name` | yes | string | Not empty. |
-| `version` | yes | string | Not empty. Stored as written, never compared. |
-| `items` | yes | array | At least one item (see below). |
-| `description` | no | string | |
-| `authors` | no | array of strings | No empty strings. |
-| `license` | no | string | |
-| `homepage` | no | string | |
-| `game_version` | no | string | Stored as written, never interpreted. |
-| `depends` | no | array of strings | Each is `<source>:<owner>/<repo>`, such as `github:someone/shared-weapons`, with no spaces. |
+| `id` | yes | string | A slug, up to 100 characters. |
+| `name` | yes | string | Not empty, up to 200 characters. |
+| `version` | yes | string | Not empty, up to 200 characters. Stored as written, never compared. |
+| `items` | yes | array | 1 to 1,000 items (see below). |
+| `description` | no | string | Up to 5,000 characters. |
+| `authors` | no | array of strings | Up to 50, each 1 to 200 characters. |
+| `license` | no | string | Up to 200 characters. |
+| `homepage` | no | string | Up to 500 characters. |
+| `game_version` | no | string | Up to 100 characters. Stored as written, never interpreted. |
+| `depends` | no | array of strings | Up to 100. Each is `<source>:<owner>/<repo>`, such as `github:someone/shared-weapons`, with no spaces, up to 200 characters. |
 
 ### Each item
 
 | Field | Required | Type | Rule |
 | --- | --- | --- | --- |
-| `kind` | yes | string | A slug. |
-| `id` | yes | string | A slug. No two items may have the same `kind` and `id`. |
-| `title` | yes | string | Not empty. |
-| `attributes` | no | object | Each value is a string, number, boolean, or an array of those. No `null` and no nested objects. |
+| `kind` | yes | string | A slug, up to 100 characters. |
+| `id` | yes | string | A slug, up to 100 characters. No two items may have the same `kind` and `id`. |
+| `title` | yes | string | Not empty, up to 200 characters. |
+| `attributes` | no | object | Up to 50 keys, each up to 100 characters. Each value is a string (up to 1,000 characters), number, boolean, or an array of up to 100 of those. No `null` and no nested objects. |
 
 No other keys are allowed at the top level or on an item. A misspelt field name
 makes the manifest invalid. Only `attributes` accepts keys of your choosing.
@@ -94,6 +94,20 @@ uncompressed.
 
 The catalogue identifies your mod by its repository
 (`github:<owner>/<repo>`), not by `id`.
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| The manifest file | 1 MB (1,048,576 bytes) uncompressed |
+| Items in one mod | 1,000 |
+| Text fields, list lengths and attributes | As given in the field tables above |
+| The `.mod.zip` file | 2 GiB, which is GitHub's limit for a release file |
+
+The catalogue normally reads only the part of your zip that holds the
+manifest, so the zip's size does not matter to it. The exception is a file
+that cannot be read in part, which is fetched whole and must then be no larger
+than 1 GiB (reason `asset-too-large`).
 
 ## Kinds and attributes
 
@@ -124,12 +138,13 @@ has a `reason` code and a `message` with the detail.
 | `multiple-assets` | The latest release has more than one `.mod.zip` file. | Keep only one. |
 | `bad-zip` | The zip cannot be read: it is damaged or password-protected, or the manifest uses an unsupported compression method. | Make the zip again with normal (deflate) compression and upload it. |
 | `no-manifest` | There is no `mod-manifest.json` at the root of the zip. | Zip the folder's contents, not the folder, and check the file name. |
+| `asset-too-large` | The `.mod.zip` is over 1 GiB and could not be read in part. This can happen to a file uploaded before GitHub began recording checksums for release files. | Upload the file again, as a new release or in place of the old file, or make it smaller. |
 | `manifest-too-large` | The manifest is over 1 MB uncompressed. If the message begins "in the repository:", it is the copy committed to your repository. | Make it smaller. |
 | `invalid-manifest` | The manifest is not valid UTF-8 JSON, or breaks a field rule. The message says where. If it begins "in the repository:", the copy committed to your repository is empty or is not a JSON object; otherwise the problem is in the zip. | Correct the manifest. For the repository's copy, commit the fix. For the zip's, zip again and upload. |
 | `fetch-failed` | GitHub could not be reached, or gave an unusable answer, while reading your repository. | Usually nothing: the next build tries again. |
 | `internal-error` | The catalogue hit an unexpected problem reading this release. | Publish a new release, and report it to whoever runs the catalogue. |
 
-For `bad-zip`, `no-manifest`, `manifest-too-large` and `invalid-manifest`, the
+For `bad-zip`, `no-manifest`, `asset-too-large`, `manifest-too-large` and `invalid-manifest`, the
 catalogue remembers the file it rejected and normally does not download it
 again (it may once more if your repository could not be reached in between, with
 the same result). To fix the problem, upload a corrected `.mod.zip`: replace the

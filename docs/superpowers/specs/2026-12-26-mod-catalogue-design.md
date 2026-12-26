@@ -232,6 +232,15 @@ succession raised the asset's download count by at most one (others could
 also have fetched the file, so the true figure may be zero). That is no worse
 than the one count a full download cost, and is accepted.
 
+### Limits (added 2026-12-26)
+
+- A manifest may hold at most 1,000 items, with length limits on its text
+  fields, lists and attributes (in the schema). With the 1 MB cap on the file
+  these keep `index.json` far below the 100 MiB at which the host blocks a
+  pushed file.
+- A release file that cannot be read in part is fetched whole only up to
+  1 GiB; a larger one is unlisted as `asset-too-large` and remembered.
+
 ## Output
 
 Published to GitHub Pages:

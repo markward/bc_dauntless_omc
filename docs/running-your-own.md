@@ -73,6 +73,23 @@ a build remembers the last one:
 It also gives a daily history of the catalogue. Do not add a branch rule that
 stops the workflow pushing to it.
 
+## Limits to know about
+
+These are GitHub's, as documented at the time of writing; check its
+documentation for the current figures.
+
+| What | Limit | What it means here |
+| --- | --- | --- |
+| A file pushed to a repository | Blocked above 100 MiB, warned above 50 MiB | `index.json` is committed to `catalogue-data` on every build, so it must stay under 100 MiB. The limits on a manifest's contents exist to keep it far below that. |
+| A published Pages site | 1 GB | The three data files and the page together. |
+| Pages bandwidth | 100 GB a month (a soft limit) | Every reader of the catalogue downloads the index. |
+| A Pages deployment | Times out after 10 minutes | The deploy job has the same limit. |
+| API requests with the workflow's token | 1,000 an hour for the repository | A build makes one API request per mod, plus a few for the search. |
+| A release file | 2 GiB | The largest mod an author can attach. |
+
+The catalogue's own limits on mods are listed in
+[getting your mod listed](manifest.md#limits).
+
 ## The 1,000-repository limit
 
 A GitHub search returns at most 1,000 repositories. If more carry your topic,

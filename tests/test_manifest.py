@@ -189,3 +189,54 @@ def test_unparseable_manifest_is_invalid(tmp_path, raw):
 def test_values_the_index_cannot_store_are_invalid(tmp_path, value):
     raw = json.dumps(EXAMPLE_MANIFEST).replace('"Alliance"', value, 1).encode()
     assert read_failure(tmp_path, make_zip(raw)).reason == "invalid-manifest"
+
+
+# Limits on how much a manifest may hold.
+
+
+def _item(n):
+    return {"kind": "ship", "id": f"ship-{n}", "title": f"Ship {n}"}
+
+
+def test_manifest_at_the_limits_is_valid():
+    m = copy.deepcopy(EXAMPLE_MANIFEST)
+    m.update(
+        name="n" * 200,
+        description="d" * 5000,
+        authors=["a" * 200] * 50,
+        items=[_item(n) for n in range(1000)],
+    )
+    m["items"][0]["attributes"] = {
+        **{f"key-{n}": "v" * 1000 for n in range(49)},
+        "list": list(range(100)),
+    }
+
+    validate_manifest(m)
+
+
+@pytest.mark.parametrize("change", [
+    lambda m: m.update(name="n" * 201),
+    lambda m: m.update(version="1" * 201),
+    lambda m: m.update(id="a" * 101),
+    lambda m: m.update(description="d" * 5001),
+    lambda m: m.update(license="l" * 201),
+    lambda m: m.update(homepage="h" * 501),
+    lambda m: m.update(game_version="g" * 101),
+    lambda m: m.update(authors=["a"] * 51),
+    lambda m: m.update(depends=["github:a/b"] * 101),
+    lambda m: m.update(depends=["github:a/" + "b" * 200]),
+    lambda m: m.update(items=[_item(n) for n in range(1001)]),
+    lambda m: m["items"][0].update(title="t" * 201),
+    lambda m: m["items"][0].update(attributes={f"k{n}": 1 for n in range(51)}),
+    lambda m: m["items"][0].update(attributes={"k" * 101: 1}),
+    lambda m: m["items"][0].update(attributes={"k": "v" * 1001}),
+    lambda m: m["items"][0].update(attributes={"k": ["v" * 1001]}),
+    lambda m: m["items"][0].update(attributes={"k": [1] * 101}),
+])
+def test_manifest_over_a_limit_is_rejected(change):
+    m = copy.deepcopy(EXAMPLE_MANIFEST)
+    change(m)
+
+    with pytest.raises(ManifestError) as e:
+        validate_manifest(m)
+    assert e.value.reason == "invalid-manifest"
