@@ -59,8 +59,9 @@ The first run creates a branch called `catalogue-data` holding `index.json` and
 `unlisted.json`, and each build commits to it. **Do not delete it.** It is how
 a build remembers the last one:
 
-- unchanged releases are not downloaded again (each download adds to the mod's
-  public download count);
+- unchanged releases are not downloaded again, except possibly once after a
+  build where the repository could not be reached (each download adds to the
+  mod's public download count);
 - a mod whose repository cannot be reached keeps its entry for up to 14 days.
 
 It also gives a daily history of the catalogue. Do not add a branch rule that

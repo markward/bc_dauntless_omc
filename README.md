@@ -12,7 +12,8 @@ rules rather than by a person.
 1. **Discover** every repository tagged with the topic, forks included.
 2. **Fetch** the latest release of each one.
 3. **Read** the manifest inside the release's mod zip. A file that has not
-   changed since the last build is not downloaded again.
+   changed since the last build is not downloaded again (except that it may be
+   once more after a build where its repository could not be reached).
 4. **Check** each manifest and build the entries.
 5. **Write** `index.json`, `index.sqlite` and `unlisted.json`.
 
@@ -57,7 +58,8 @@ uv run pytest
 
 - Without `--topic`, the `MOD_TOPIC` environment variable is used.
 - Add `--previous site` to reuse the last build, so unchanged releases are not
-  downloaded again. Each download adds to the mod's public download count.
+  downloaded again (one may be once more if its repository could not be reached
+  in the last build). Each download adds to the mod's public download count.
 - Set `GITHUB_TOKEN` for more than a handful of repositories. Without it GitHub
   allows very few requests an hour, and the repositories past that limit are
   reported as `fetch-failed`.

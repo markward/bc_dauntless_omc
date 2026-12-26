@@ -499,7 +499,7 @@ No doc names a specific game.
 
 - [ ] **Step 8: Check docs and code for game-specific names, and run everything**
 
-Run: `grep -rniE "dauntless|bridge commander|star trek" --exclude-dir=.git --exclude-dir=.venv --exclude-dir=superpowers . ; uv run pytest -q`. Expected: no grep matches; all tests pass.
+Check that no specific game is named in code, schema, product docs or tests, then run `uv run pytest -q`. Expected: no game is named; all tests pass.
 
 - [ ] **Step 9: Try it for real, read-only**
 

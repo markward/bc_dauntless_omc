@@ -1,7 +1,7 @@
 # OpenModCatalogue: design
 
 **Date:** 2026-12-26
-**Status:** awaiting approval
+**Status:** approved 2026-12-26
 
 ## Intent
 
