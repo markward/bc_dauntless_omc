@@ -84,10 +84,10 @@ In an Announcement category only people with maintain or admin rights can start
 a discussion, while anyone can comment and react, so the category holds the
 mods' discussions and nothing else.
 
-**Check your first build's log.** GitHub does not say whether a workflow's own
-token may start discussions in an Announcement category, and this has not yet
-been tried on a live repository. If the log has a line beginning
-`feedback: could not start a discussion`, or the category stays empty, edit the
+A workflow's own token can start discussions in an Announcement category, even
+though GitHub's documentation does not say so: this catalogue's first live build
+did it on 2026-12-26. If your build's log ever has a line beginning
+`feedback: could not start a discussion`, GitHub may have changed that. Edit the
 category and give it the **Open-ended discussion** format instead. Anyone can
 then start a thread there, but a thread only counts as a mod's discussion if it
 was started by a bot or by an owner, member or collaborator of the repository.

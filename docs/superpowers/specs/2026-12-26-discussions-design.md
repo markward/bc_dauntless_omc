@@ -85,7 +85,9 @@ the build prints one line saying so and carries on without feedback.
 start a thread there, while anyone can comment and react, so the category
 holds one thread per mod and nothing else. GitHub does not document whether a
 workflow's own token may start threads in such a category, so the live check
-tries it first. If it may not, the fallback is an ordinary (open) category,
+tried it first: on 2026-12-26 the build started a thread in an Announcement
+category with the workflow's token, and a second build made no duplicate. If
+GitHub ever stops allowing it, the fallback is an ordinary (open) category,
 where the author rule in step 2 below is what keeps strangers' threads from
 counting. The code is the same for both; only the docs' advice differs.
 
