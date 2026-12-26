@@ -1,0 +1,217 @@
+"""Turn the repositories found on code hosts into a catalogue."""
+
+import hashlib
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from openmodcatalogue.manifest import ManifestError, read_manifest_from_zip
+from openmodcatalogue.model import (
+    Asset,
+    Catalogue,
+    Fingerprint,
+    Item,
+    Mod,
+    Previous,
+    Release,
+    RepoRecord,
+    Unlisted,
+)
+from openmodcatalogue.sources.base import Source, SourceError
+
+ASSET_SUFFIX = ".mod.zip"
+STALE_DAYS = 14  # how long a mod stays listed while its host keeps failing
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    """What one repository contributes to the catalogue."""
+
+    mod: Mod | None = None
+    items: tuple[Item, ...] = ()
+    unlisted: Unlisted | None = None
+
+
+def build(
+    topic: str,
+    sources: Sequence[Source],
+    previous: Previous,
+    now: datetime,
+    workdir: Path,
+) -> Catalogue:
+    """Catalogue every repository the sources find for `topic`.
+
+    A failure to search a host raises SourceError. A failure on one
+    repository only affects that repository.
+    """
+    now = now.astimezone(UTC)
+    workdir.mkdir(parents=True, exist_ok=True)
+    outcomes = [
+        _process(source, repo, previous, now.date(), workdir)
+        for source in sources
+        for repo in source.discover(topic)
+    ]
+    return Catalogue(
+        topic=topic,
+        generated_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        mods=tuple(o.mod for o in outcomes if o.mod is not None),
+        items=tuple(item for o in outcomes for item in o.items),
+        unlisted=tuple(o.unlisted for o in outcomes if o.unlisted is not None),
+    )
+
+
+def _process(
+    source: Source,
+    repo: RepoRecord,
+    previous: Previous,
+    today: date,
+    workdir: Path,
+) -> _Outcome:
+    try:
+        release = source.latest_release(repo)
+        if release is None:
+            return _unlisted(repo, "no-release", "the repository has no release")
+        assets = [a for a in release.assets if a.name.endswith(ASSET_SUFFIX)]
+        if not assets:
+            return _unlisted(
+                repo,
+                "no-asset",
+                f"release {release.tag} has no file ending in {ASSET_SUFFIX}",
+            )
+        if len(assets) > 1:
+            return _unlisted(
+                repo,
+                "multiple-assets",
+                f"release {release.tag} has more than one file ending in {ASSET_SUFFIX}",
+            )
+        return _process_asset(source, repo, release, assets[0], previous, workdir)
+    except SourceError as error:
+        return _host_failure(repo, error, previous, today)
+
+
+def _process_asset(
+    source: Source,
+    repo: RepoRecord,
+    release: Release,
+    asset: Asset,
+    previous: Previous,
+    workdir: Path,
+) -> _Outcome:
+    fingerprint = Fingerprint(release.tag, asset.name, asset.size, asset.uploaded_at)
+
+    mod = previous.mods.get(repo.identity)
+    if mod is not None and mod.fingerprint == fingerprint:
+        return _reuse(mod, repo, release, asset, previous)
+
+    entry = previous.unlisted.get(repo.identity)
+    if (
+        entry is not None
+        and entry.fingerprint == fingerprint
+        and entry.reason != "fetch-failed"
+    ):
+        return _unlisted(repo, entry.reason, entry.message, fingerprint)
+
+    # A fixed name: the asset's own name comes from the host.
+    path = workdir / f"download{ASSET_SUFFIX}"
+    try:
+        source.download(asset, path)
+        with open(path, "rb") as file:
+            sha256 = hashlib.file_digest(file, "sha256").hexdigest()
+        manifest = read_manifest_from_zip(path)
+    except ManifestError as error:
+        return _unlisted(repo, error.reason, error.message, fingerprint)
+    finally:
+        path.unlink(missing_ok=True)
+
+    return _listed(repo, release, asset, manifest, sha256)
+
+
+def _listed(
+    repo: RepoRecord, release: Release, asset: Asset, manifest: dict, sha256: str
+) -> _Outcome:
+    mod = Mod(
+        identity=repo.identity,
+        source=repo.source,
+        repo_url=repo.url,
+        id=manifest["id"],
+        name=manifest["name"],
+        version=manifest["version"],
+        description=manifest.get("description"),
+        authors=tuple(manifest.get("authors", ())),
+        license=manifest.get("license"),
+        homepage=manifest.get("homepage"),
+        game_version=manifest.get("game_version"),
+        depends=tuple(manifest.get("depends", ())),
+        release_tag=release.tag,
+        published_at=release.published_at,
+        asset_name=asset.name,
+        asset_uploaded_at=asset.uploaded_at,
+        download_url=asset.download_url,
+        size=asset.size,
+        sha256=sha256,
+        stars=repo.stars,
+        downloads=asset.downloads,
+        pushed_at=repo.pushed_at,
+        archived=repo.archived,
+        fork=repo.fork,
+        stale_since=None,
+    )
+    items = tuple(
+        Item(
+            mod=repo.identity,
+            kind=item["kind"],
+            id=item["id"],
+            title=item["title"],
+            attributes=item.get("attributes", {}),
+        )
+        for item in manifest["items"]
+    )
+    return _Outcome(mod, items)
+
+
+def _reuse(
+    mod: Mod, repo: RepoRecord, release: Release, asset: Asset, previous: Previous
+) -> _Outcome:
+    """The last build's entry for an unchanged asset, with live host data."""
+    mod = replace(
+        mod,
+        repo_url=repo.url,
+        download_url=asset.download_url,
+        published_at=release.published_at,
+        stars=repo.stars,
+        downloads=asset.downloads,
+        pushed_at=repo.pushed_at,
+        archived=repo.archived,
+        fork=repo.fork,
+        stale_since=None,
+    )
+    return _Outcome(mod, previous.items.get(mod.identity, ()))
+
+
+def _unlisted(
+    repo: RepoRecord,
+    reason: str,
+    message: str,
+    fingerprint: Fingerprint | None = None,
+) -> _Outcome:
+    entry = Unlisted(repo.identity, repo.url, reason, message, fingerprint)
+    return _Outcome(unlisted=entry)
+
+
+def _host_failure(
+    repo: RepoRecord, error: SourceError, previous: Previous, today: date
+) -> _Outcome:
+    """Report the failure, keeping the last build's entry until it is too old."""
+    outcome = _unlisted(repo, "fetch-failed", str(error) or "the host could not be reached")
+    mod = previous.mods.get(repo.identity)
+    if mod is None:
+        return outcome
+    stale_since = mod.stale_since or today.isoformat()
+    if (today - date.fromisoformat(stale_since)).days >= STALE_DAYS:
+        return outcome
+    return replace(
+        outcome,
+        mod=replace(mod, stale_since=stale_since),
+        items=previous.items.get(repo.identity, ()),
+    )
