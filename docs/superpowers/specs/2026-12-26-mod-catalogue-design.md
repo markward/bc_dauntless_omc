@@ -180,7 +180,7 @@ discover repos by topic  ->  latest release per repo  ->  manifest per release
 7. Write the three output files with stable ordering, so two builds of the
    same data are byte-identical apart from the timestamp.
 
-A failure on one repository never fails the build. There are two cases:
+A failure on one repository never fails the build. There are three cases:
 
 - **The release itself is wrong** (no matching asset, unreadable zip, missing
   or invalid manifest). This is a rule failure: the repository goes to the
@@ -189,6 +189,11 @@ A failure on one repository never fails the build. There are two cases:
   The repository goes to the unlisted list with reason `fetch-failed`. Its
   previous entry, if any, stays in the index with a `stale_since` date, and
   is dropped once it has been stale for 14 days.
+- **The catalogue itself hit an unexpected error** on that repository. The
+  repository goes to the unlisted list with reason `internal-error` and is not
+  in the index. When the release file was already known, it is remembered and
+  not downloaded again until the author publishes a changed file. (Added
+  after the final review, 2026-12-26.)
 
 **Forks are listed** like any other repository (the GitHub search asks for
 them explicitly), and each mod records a `fork` flag so consumers can tell
