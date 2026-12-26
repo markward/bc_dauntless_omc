@@ -89,5 +89,36 @@ def test_needing_too_much_of_the_file_is_reported(monkeypatch):
 def test_negative_position_is_refused():
     file, _ = over()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(OSError):
         file.seek(-1)
+
+
+def test_neighbouring_blocks_are_fetched_in_one_request():
+    file, calls = over()
+
+    file.seek(10)
+    assert file.read(3 * BLOCK_BYTES) == DATA[10 : 10 + 3 * BLOCK_BYTES]
+
+    assert calls == [(0, len(DATA))]
+
+
+def test_only_the_missing_blocks_are_fetched():
+    file, calls = over()
+    file.seek(BLOCK_BYTES)
+    file.read(1)
+
+    file.seek(0)
+    file.read()
+
+    assert calls == [
+        (BLOCK_BYTES, 2 * BLOCK_BYTES),
+        (0, BLOCK_BYTES),
+        (2 * BLOCK_BYTES, len(DATA)),
+    ]
+
+
+def test_zip_shorter_than_any_zip_reads_as_a_bad_zip():
+    file = RangedFile(lambda start, end: b"tiny"[start:end], 4)
+
+    with pytest.raises(zipfile.BadZipFile):
+        zipfile.ZipFile(file)

@@ -575,3 +575,56 @@ def test_range_transport_reads_the_body_only_of_a_partial_answer(monkeypatch):
         monkeypatch.setattr(github, "urlopen", lambda request, timeout, c=code: Answer(c))
         response = github._urllib_range_transport("https://host.test/f", {"Range": "bytes=0-6"})
         assert (response.status, response.body) == (code, expected)
+
+
+def test_read_file_of_an_empty_file_is_empty():
+    source, _, _, _ = make_ranged({RAW_FILE: [status(416)]})
+
+    assert source.read_file(REPO, "mod-manifest.json", 500) == b""
+
+
+def test_read_file_quotes_the_repository_and_path():
+    odd = RepoRecord("github", "al ice", "a#b", "u", None, None, False, False)
+    url = "https://raw.githubusercontent.com/al%20ice/a%23b/HEAD/dir/a%3Fb.json"
+    source, ranged, _, _ = make_ranged({url: [Response(206, {}, b"{}")]})
+
+    assert source.read_file(odd, "dir/a?b.json", 10) == b"{}"
+
+
+def test_rate_limit_on_a_partial_read_waits_then_retries():
+    source, _, _, sleeps = make_ranged(
+        {ASSET.download_url: [status(429, {"Retry-After": "7"}), Response(206, {}, b"0123456789")]}
+    )
+
+    assert source.read_range(ASSET, 100, 110) == b"0123456789"
+    assert sleeps == [7]
+
+
+def test_total_rate_limit_waiting_is_capped_across_requests():
+    limited = status(429, {"Retry-After": "800"})
+    good = Response(206, {}, b"{}")
+    source, _, _, sleeps = make_ranged({RAW_FILE: [limited, good, limited, good, limited, good]})
+
+    assert source.read_file(REPO, "mod-manifest.json", 500) == b"{}"
+    assert source.read_file(REPO, "mod-manifest.json", 500) == b"{}"
+    with pytest.raises(SourceError):
+        source.read_file(REPO, "mod-manifest.json", 500)
+
+    assert sleeps == [800, 800]
+
+
+@pytest.mark.parametrize("digest", ["SHA256:" + "AB" * 32, "sha256:abc", 5])
+def test_unusable_checksum_is_ignored_or_refused(digest):
+    release = {
+        "tag_name": "v1",
+        "published_at": "t",
+        "assets": [{"name": "a.mod.zip", "size": 1, "browser_download_url": "u/a",
+                    "updated_at": "t", "download_count": 0, "digest": digest}],
+    }
+    source, _, _ = make({LATEST: [body(release)] * 3})
+
+    if isinstance(digest, str):
+        assert source.latest_release(REPO).assets[0].sha256 is None
+    else:
+        with pytest.raises(SourceError):
+            source.latest_release(REPO)

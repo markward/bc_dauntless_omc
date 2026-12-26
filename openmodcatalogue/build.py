@@ -10,7 +10,7 @@ from openmodcatalogue.manifest import (
     MANIFEST_NAME,
     MAX_MANIFEST_BYTES,
     ManifestError,
-    parse_manifest,
+    check_manifest_file,
     read_manifest_from_zip,
 )
 from openmodcatalogue.model import (
@@ -93,13 +93,12 @@ def _process(
 ) -> _Outcome:
     fingerprint = None
     try:
-        # A mod already listed has shown it is worth reading. Anything else
-        # must first show a manifest in its repository, which costs far less
-        # to check than a release does.
-        if repo.identity not in previous.mods:
-            refusal = _check_repository_manifest(source, repo)
-            if refusal is not None:
-                return refusal
+        # Only a repository with a manifest at its head is a mod, on every
+        # build: take the manifest away and the mod is delisted. It also
+        # costs far less to check than a release does.
+        refusal = _check_repository_manifest(source, repo)
+        if refusal is not None:
+            return refusal
         release = source.latest_release(repo)
         if release is None:
             return _unlisted(repo, "no-release", "the repository has no release")
@@ -157,10 +156,12 @@ def _process_asset(
 
 
 def _check_repository_manifest(source: Source, repo: RepoRecord) -> _Outcome | None:
-    """Why the repository is not worth reading a release for, if it is not.
+    """Why the repository does not count as a mod, if it does not.
 
-    This manifest is only a gate. What gets listed always comes from the
-    manifest inside the release, which is what a player installs.
+    This manifest is only a gate, so only its presence and form are checked:
+    an author may fill it in when building the release. What gets listed
+    always comes from the manifest inside the release, which is what a player
+    installs.
     """
     raw = source.read_file(repo, MANIFEST_NAME, MAX_MANIFEST_BYTES + 1)
     if raw is None:
@@ -170,7 +171,7 @@ def _check_repository_manifest(source: Source, repo: RepoRecord) -> _Outcome | N
             f"the repository has no {MANIFEST_NAME} at its top level",
         )
     try:
-        parse_manifest(raw)
+        check_manifest_file(raw)
     except ManifestError as error:
         return _unlisted(repo, error.reason, f"in the repository: {error.message}")
     return None

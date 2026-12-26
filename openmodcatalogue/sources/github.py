@@ -19,7 +19,8 @@ RAW = "https://raw.githubusercontent.com"
 PAGE_SIZE = 100
 RESULT_CAP = 1000  # a search returns no more results than this
 ATTEMPTS = 3  # tries in all for a request that fails in passing
-MAX_RATE_LIMIT_WAIT = 900  # seconds
+MAX_RATE_LIMIT_WAIT = 900  # seconds, for one request
+MAX_TOTAL_RATE_LIMIT_WAIT = 1800  # seconds, for everything one source does
 TIMEOUT = 60  # seconds without a byte before a request is abandoned
 
 
@@ -108,6 +109,7 @@ class GitHubSource:
         self._range_transport = range_transport or _urllib_range_transport
         self._sleep = sleep
         self._now = now
+        self._rate_limit_waited = 0.0
 
     def discover(self, topic: str) -> Iterator[RepoRecord]:
         query = f"topic:{quote(topic, safe='')}+fork:true+is:public"
@@ -167,6 +169,8 @@ class GitHubSource:
         response = self._ranged(url, 0, max_bytes)
         if response.status == 404:
             return None
+        if response.status == 416:
+            return b""  # no first byte to send: the file is empty
         if response.status == 206:
             return response.body[:max_bytes]
         if response.status == 200:
@@ -255,11 +259,18 @@ class GitHubSource:
             else:
                 wait = self._rate_limit_wait(response)
                 if wait is not None:
-                    if waited_for_limit or wait > MAX_RATE_LIMIT_WAIT:
+                    # The total matters as much as each wait: a build that
+                    # sleeps through its time limit publishes nothing.
+                    if (
+                        waited_for_limit
+                        or wait > MAX_RATE_LIMIT_WAIT
+                        or self._rate_limit_waited + wait > MAX_TOTAL_RATE_LIMIT_WAIT
+                    ):
                         raise SourceError(
                             f"{url}: HTTP {response.status}, rate limited"
                         )
                     waited_for_limit = True
+                    self._rate_limit_waited += wait
                     self._sleep(wait)
                     continue
                 if response.status >= 500:

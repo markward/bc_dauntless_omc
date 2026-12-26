@@ -59,11 +59,13 @@ def validate_manifest(data: object) -> dict:
     return data
 
 
-def parse_manifest(raw: bytes) -> dict:
-    """Return the validated manifest held in `raw`, the bytes of a manifest file."""
+def check_manifest_file(raw: bytes) -> None:
+    """Raise ManifestError unless `raw` could be a manifest file: JSON holding
+    an object, and not too large. Its fields are not checked."""
     if len(raw) > MAX_MANIFEST_BYTES:
         raise _too_large()
-    return validate_manifest(_parse(raw))
+    if not isinstance(_parse(raw), dict):
+        raise ManifestError("invalid-manifest", f"{MANIFEST_NAME} is not a JSON object")
 
 
 def read_manifest_from_zip(source: Path | BinaryIO) -> dict:

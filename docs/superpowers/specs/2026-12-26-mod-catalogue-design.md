@@ -96,8 +96,8 @@ one interface.
 A repository is **listed** when all of these hold:
 
 1. It is public and carries the configured topic.
-2. It has a valid `mod-manifest.json` at the top level of its default branch
-   (added 2026-12-26, see "Reading less" below).
+2. It has a `mod-manifest.json` holding a JSON object at the top level of its
+   default branch (added 2026-12-26, see "Reading less" below).
 3. Its latest published, non-pre-release release has exactly one asset whose
    name ends in `.mod.zip`.
 4. That zip has `mod-manifest.json` at its root.
@@ -206,14 +206,16 @@ near-duplicates apart.
 Downloading every release in full does not scale: hundreds of mods at 100 MB
 each is tens of gigabytes on a first run. Two changes cut that down.
 
-- **A gate in the repository.** A repository not already listed must have a
-  valid `mod-manifest.json` at the top level of its default branch before its
-  release is looked at. One small request, outside the host's API quota,
+- **A gate in the repository.** On every build, a repository must have a
+  `mod-manifest.json` holding a JSON object at the top level of its default
+  branch before its release is looked at. Only its presence and form are
+  checked, so an author may complete it when building the release. One small request, outside the host's API quota,
   turns away repositories that carry the topic by accident (reason
   `no-repo-manifest`, or `invalid-manifest` with a message beginning "in the
   repository:"). This copy is only a gate: nothing from it is stored, so it
-  may be ahead of the latest release. A mod that is already listed is not
-  asked again.
+  may be ahead of the latest release. A listed mod whose repository loses
+  the file is delisted on the next build; if the host cannot be reached for
+  the check, the mod is kept as stale like any other host failure.
 - **Reading part of the zip.** A zip's table of contents is at its end. When
   the host reports the asset's SHA-256 and can serve part of a file, the
   build fetches only the blocks holding the table of contents and the

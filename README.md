@@ -10,13 +10,13 @@ rules rather than by a person.
 ## How it works
 
 1. **Discover** every repository tagged with the topic, forks included.
-2. **Gate** each repository that is not already listed: it must have a valid
-   `mod-manifest.json` at its top level. Most repositories that carry the topic
+2. **Gate** each repository: it must have a `mod-manifest.json` holding a JSON
+   object at its top level, on every build. Most repositories that carry the topic
    by accident stop here, at the cost of one small request.
 3. **Fetch** the latest release of each one that remains.
 4. **Read** the manifest inside the release's mod zip. Where the host allows,
-   only the few kilobytes of the zip that hold the manifest are fetched, not
-   the whole file. A file that has not changed since the last build is not
+   only the parts of the zip that hold the manifest are fetched (typically
+   tens of kilobytes), not the whole file. A file that has not changed since the last build is not
    read again (except that it may be once more after a build where its
    repository could not be reached).
 5. **Check** each manifest and build the entries.
@@ -31,7 +31,9 @@ nothing is published, and the last published files stay in place.
 A repository is listed when all of these hold:
 
 1. It is public and carries the configured topic.
-2. It has a valid `mod-manifest.json` at the top level of its default branch.
+2. It has a `mod-manifest.json` holding a JSON object at the top level of its
+   default branch. This is checked on every build: remove the file and the
+   mod is delisted.
 3. Its latest release (not a draft or pre-release) has exactly one asset whose
    name ends in `.mod.zip`.
 4. That zip has `mod-manifest.json` at its root.
@@ -39,7 +41,7 @@ A repository is listed when all of these hold:
 
 What is listed always comes from the manifest inside the zip, because that is
 what a player installs. The copy in the repository only shows the repository is
-worth reading.
+a mod.
 
 A repository with the topic that fails a rule appears in `unlisted.json` with a
 reason, so its author can see what to fix.

@@ -1,5 +1,8 @@
 import json
 import hashlib
+import io
+import os
+import zipfile
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -465,15 +468,36 @@ def test_repository_without_a_manifest_is_not_looked_at_further(tmp_path):
     assert source.downloaded == []
 
 
-def test_repository_with_an_invalid_manifest_is_not_looked_at_further(tmp_path):
+@pytest.mark.parametrize("content", [b"", b"not json", b"[1, 2]", b'"text"'])
+def test_repository_manifest_that_is_not_a_json_object_stops_there(tmp_path, content):
     source = one_mod()
-    source.files = {"fake:alice/pack": b'{"format": 1}'}
+    source.files = {"fake:alice/pack": content}
 
     (entry,) = run(tmp_path, source).unlisted
 
     assert entry.reason == "invalid-manifest"
     assert entry.message.startswith("in the repository: ")
+    assert entry.fingerprint is None
     assert source.release_lookups == []
+
+
+def test_repository_manifest_need_not_be_complete(tmp_path):
+    source = one_mod()
+    source.files = {"fake:alice/pack": b'{"version": "filled in when released"}'}
+
+    catalogue = run(tmp_path, source)
+
+    assert len(catalogue.mods) == 1 and catalogue.unlisted == ()
+
+
+def test_unexpected_error_reading_the_repository_manifest(tmp_path):
+    source = one_mod()
+    source.files = {"fake:alice/pack": RuntimeError("boom")}
+
+    (entry,) = run(tmp_path, source).unlisted
+
+    assert entry.reason == "internal-error"
+    assert entry.fingerprint is None
 
 
 def test_oversized_repository_manifest_is_refused(tmp_path):
@@ -497,15 +521,42 @@ def test_listing_comes_from_the_release_not_the_repository(tmp_path):
     assert mod.name == EXAMPLE_MANIFEST["name"]
 
 
-def test_listed_mod_is_not_asked_for_its_repository_manifest_again(tmp_path):
+def test_listed_mod_that_removes_its_repository_manifest_is_delisted(tmp_path):
     previous = as_previous(run(tmp_path, one_mod()))
     source = one_mod()
     source.files = {"fake:alice/pack": None}
 
     catalogue = run(tmp_path, source, previous=previous)
 
+    assert catalogue.mods == () and catalogue.items == ()
+    (entry,) = catalogue.unlisted
+    assert entry.reason == "no-repo-manifest"
+    assert source.release_lookups == []
+
+
+def test_delisted_mod_is_read_afresh_when_its_manifest_returns(tmp_path):
+    listed = run(tmp_path, one_mod())
+    removed = one_mod()
+    removed.files = {"fake:alice/pack": None}
+    delisted = run(tmp_path, removed, previous=as_previous(listed))
+
+    back = one_mod()
+    catalogue = run(tmp_path, back, previous=as_previous(delisted))
+
     assert len(catalogue.mods) == 1
-    assert source.file_reads == []
+    assert back.downloaded == ["u/pack"]  # what was read before was not kept
+
+
+def test_listed_mod_stays_as_stale_when_its_repository_manifest_cannot_be_fetched(tmp_path):
+    previous = as_previous(run(tmp_path, one_mod()))
+    source = one_mod()
+    source.files = {"fake:alice/pack": SourceError("host is down")}
+
+    catalogue = run(tmp_path, source, previous=previous)
+
+    (mod,) = catalogue.mods
+    assert mod.stale_since == "2026-12-26"
+    assert catalogue.unlisted[0].reason == "fetch-failed"
 
 
 def test_repository_manifest_fixed_later_is_picked_up(tmp_path):
@@ -603,6 +654,40 @@ def test_broken_release_read_in_part_is_unlisted_and_remembered(tmp_path):
 
 def test_host_failure_while_reading_part_of_the_file(tmp_path):
     source = ranged_mod()
+    source.zips = {"u/pack": SourceError("host is down")}
+
+    (entry,) = run(tmp_path, source).unlisted
+
+    assert entry.reason == "fetch-failed"
+
+
+def test_part_way_failure_to_serve_parts_falls_back_to_a_download(tmp_path):
+    # The manifest is at the start and the table of contents at the end, so
+    # reading it takes two separate parts of the file.
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("mod-manifest.json", json.dumps(EXAMPLE_MANIFEST))
+        archive.writestr("content/padding.bin", os.urandom(500_000))
+    content = buffer.getvalue()
+    source = ranged_mod(content, hashlib.sha256(content).hexdigest())
+    served = []
+    real = source.read_range
+
+    def first_part_only(asset, start, end):
+        served.append((start, end))
+        return real(asset, start, end) if len(served) == 1 else None
+
+    source.read_range = first_part_only
+
+    (mod,) = run(tmp_path, source).mods
+
+    assert len(served) == 2
+    assert source.downloaded == ["u/pack"]
+    assert mod.sha256 == hashlib.sha256(content).hexdigest()
+
+
+def test_host_failure_in_the_fallback_download(tmp_path):
+    source = ranged_mod(ranges=False)
     source.zips = {"u/pack": SourceError("host is down")}
 
     (entry,) = run(tmp_path, source).unlisted

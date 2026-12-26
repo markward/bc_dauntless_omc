@@ -42,7 +42,8 @@ class RangedFile(io.RawIOBase):
             raise ValueError(f"invalid whence: {whence}")
         position = base[whence] + offset
         if position < 0:
-            raise ValueError("negative seek position")
+            # What a real file raises, so callers treat the two alike.
+            raise OSError("negative seek position")
         self._position = position
         return position
 
@@ -50,10 +51,12 @@ class RangedFile(io.RawIOBase):
         """Up to `size` bytes: fewer only at the end of the file."""
         end = self._size if size is None or size < 0 else self._position + size
         end = min(end, self._size)
+        if self._position < end:
+            self._load(self._position // BLOCK_BYTES, (end - 1) // BLOCK_BYTES)
         parts = []
         while self._position < end:
             index, offset = divmod(self._position, BLOCK_BYTES)
-            part = self._block(index)[offset : offset + end - self._position]
+            part = self._blocks[index][offset : offset + end - self._position]
             parts.append(part)
             self._position += len(part)
         return b"".join(parts)
@@ -63,15 +66,29 @@ class RangedFile(io.RawIOBase):
         buffer[: len(data)] = data
         return len(data)
 
-    def _block(self, index: int) -> bytes:
-        if index not in self._blocks:
-            start = index * BLOCK_BYTES
-            end = min(start + BLOCK_BYTES, self._size)
-            if self.fetched_bytes + end - start > MAX_RANGED_BYTES:
-                raise RangeUnavailable("too much of the file is needed")
-            data = self._fetch(start, end)
-            if data is None or len(data) != end - start:
-                raise RangeUnavailable("the host did not return the bytes asked for")
-            self.fetched_bytes += len(data)
-            self._blocks[index] = data
-        return self._blocks[index]
+    def _load(self, first: int, last: int) -> None:
+        """Have blocks `first` to `last`, fetching each run of missing ones
+        in a single request."""
+        index = first
+        while index <= last:
+            if index in self._blocks:
+                index += 1
+                continue
+            run_end = index
+            while run_end < last and run_end + 1 not in self._blocks:
+                run_end += 1
+            self._fetch_blocks(index, run_end)
+            index = run_end + 1
+
+    def _fetch_blocks(self, first: int, last: int) -> None:
+        start = first * BLOCK_BYTES
+        end = min((last + 1) * BLOCK_BYTES, self._size)
+        if self.fetched_bytes + end - start > MAX_RANGED_BYTES:
+            raise RangeUnavailable("too much of the file is needed")
+        data = self._fetch(start, end)
+        if data is None or len(data) != end - start:
+            raise RangeUnavailable("the host did not return the bytes asked for")
+        self.fetched_bytes += len(data)
+        for index in range(first, last + 1):
+            offset = (index - first) * BLOCK_BYTES
+            self._blocks[index] = data[offset : offset + BLOCK_BYTES]
