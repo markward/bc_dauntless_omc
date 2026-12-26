@@ -1,5 +1,8 @@
 import copy
+import io
 import json
+import struct
+import tracemalloc
 import zipfile
 
 import pytest
@@ -109,6 +112,43 @@ def test_encrypted_manifest_entry_is_bad_zip(tmp_path):
     data = bytearray(make_zip(EXAMPLE_MANIFEST))
     data[data.index(b"PK\x01\x02") + 8] |= 1  # "encrypted" flag in the directory
     assert read_failure(tmp_path, bytes(data)).reason == "bad-zip"
+
+
+@pytest.mark.parametrize("compression", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_unbounded_compression_methods_are_bad_zip(tmp_path, compression):
+    # zipfile cannot limit how much these expand to while reading
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
+        archive.writestr("mod-manifest.json", json.dumps(EXAMPLE_MANIFEST))
+    error = read_failure(tmp_path, buffer.getvalue())
+    assert error.reason == "bad-zip" and "normal zip compression" in error.message
+
+
+def test_stored_manifest_is_read(tmp_path):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("mod-manifest.json", json.dumps(EXAMPLE_MANIFEST))
+    path = write_zip(tmp_path, buffer.getvalue())
+    assert read_manifest_from_zip(path) == EXAMPLE_MANIFEST
+
+
+def test_falsely_small_declared_size_does_not_expand_the_entry(tmp_path):
+    data = bytearray(make_zip(b" " * (50 * MAX_MANIFEST_BYTES)))
+    # uncompressed size, in the local header and in the central directory
+    for offset in (22, data.index(b"PK\x01\x02") + 24):
+        data[offset:offset + 4] = struct.pack("<I", 100)
+    path = write_zip(tmp_path, bytes(data))
+    del data
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(ManifestError) as e:
+            read_manifest_from_zip(path)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert e.value.reason == "bad-zip"
+    assert peak < 10 * MAX_MANIFEST_BYTES
 
 
 def test_zip_without_manifest_is_no_manifest(tmp_path):

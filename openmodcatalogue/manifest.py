@@ -1,7 +1,6 @@
 """Read and validate a mod's manifest."""
 
 import json
-import lzma
 import zipfile
 import zlib
 from functools import cache
@@ -17,7 +16,7 @@ _SCHEMA_PATH = Path(__file__).parent.parent / "schema" / "mod-manifest.schema.js
 # What zipfile raises for archives that are damaged, encrypted or compressed
 # in a way it does not support.
 _ZIP_ERRORS = (
-    zipfile.BadZipFile, zlib.error, lzma.LZMAError,
+    zipfile.BadZipFile, zlib.error,
     EOFError, OSError, RuntimeError, ValueError,
 )
 
@@ -85,7 +84,15 @@ def _read_manifest_entry(archive: zipfile.ZipFile) -> bytes:
     )
     if info.file_size > MAX_MANIFEST_BYTES:
         raise too_large
-    # The declared size can lie, so the read is bounded too.
+    # The declared size can lie, so the read is bounded too. zipfile only
+    # bounds decompression for these two methods: bzip2 and LZMA entries are
+    # expanded in full before the result is trimmed.
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise ManifestError(
+            "bad-zip",
+            f"{MANIFEST_NAME} uses an unsupported compression method; "
+            "use normal zip compression (deflate)",
+        )
     with archive.open(info) as entry:
         raw = entry.read(MAX_MANIFEST_BYTES + 1)
     if len(raw) > MAX_MANIFEST_BYTES:
